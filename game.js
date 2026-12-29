@@ -163,6 +163,7 @@
   const meterCoreVal = document.getElementById('meter-core-val');
   const meterCoreFill = document.getElementById('meter-core-fill');
   const btnLaunch = document.getElementById('btn-launch');
+  const btnLock = document.getElementById('btn-lock');
   const btnReset = document.getElementById('btn-reset');
   const btnLevels = document.getElementById('btn-levels');
   const btnMute = document.getElementById('btn-mute');
@@ -245,6 +246,7 @@
   let dragMode = null; // null | 'aim' | { type: 'deflector', index }
   let hoveredMirrorIdx = -1;
   let selectedMirrorIdx = -1;
+  let beamLocked = false;
   let scale = 1;
   let offsetX = 0;
   let offsetY = 0;
@@ -1009,16 +1011,23 @@
 
     // Base hub
     ctx.fillStyle = '#11294d';
-    ctx.strokeStyle = '#f5d48a';
+    ctx.strokeStyle = beamLocked ? '#4ce6ff' : '#f5d48a';
     ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.arc(l.x, l.y, 18, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
-    ctx.fillStyle = '#66d9ff';
+    ctx.fillStyle = beamLocked ? '#4ce6ff' : '#66d9ff';
     ctx.beginPath();
     ctx.arc(l.x, l.y, 6, 0, Math.PI * 2);
     ctx.fill();
+    if (beamLocked) {
+      ctx.fillStyle = '#4ce6ff';
+      ctx.font = 'bold 10px "Segoe UI", system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('LOCK', l.x, l.y + 32);
+      ctx.textAlign = 'left';
+    }
 
     // Orb trail
     if (trail.length > 1) {
@@ -1099,9 +1108,9 @@
       return;
     }
 
-    // Otherwise clear mirror selection and aim sextant
+    // Otherwise clear mirror selection and aim sextant (unless beam is locked)
     selectedMirrorIdx = -1;
-    if (state === 'aiming' || state === 'flying') {
+    if (!beamLocked && (state === 'aiming' || state === 'flying')) {
       dragMode = { type: 'aim' };
       canvas.setPointerCapture(e.pointerId);
       updateAimFromPoint(pt);
@@ -1167,7 +1176,18 @@
     updateStabilityMeters();
   });
 
+  function toggleBeamLock() {
+    beamLocked = !beamLocked;
+    angleSlider.disabled = beamLocked;
+    powerSlider.disabled = beamLocked;
+    if (btnLock) {
+      btnLock.classList.toggle('locked', beamLocked);
+      btnLock.textContent = beamLocked ? '🔒 Locked' : '🔓 Lock Beam';
+    }
+  }
+
   btnLaunch.addEventListener('click', launchOrb);
+  if (btnLock) btnLock.addEventListener('click', toggleBeamLock);
   btnReset.addEventListener('click', () => loadLevel(currentLevelIdx, false));
   btnReplay.addEventListener('click', () => loadLevel(currentLevelIdx, true));
   btnNext.addEventListener('click', () => loadLevel(currentLevelIdx + 1, false));
@@ -1204,17 +1224,26 @@
   btnCloseLevels.addEventListener('click', () => levelsModal.classList.add('hidden'));
 
   window.addEventListener('keydown', (e) => {
+    const step = e.shiftKey ? 0.5 : 2;
     if (e.code === 'Space') {
       e.preventDefault();
       if (state === 'won') loadLevel(currentLevelIdx + 1, false);
       else launchOrb();
     } else if (e.key.toLowerCase() === 'r') {
       loadLevel(currentLevelIdx, false);
-    } else if ((e.key.toLowerCase() === 'q' || e.key === '[') && selectedMirrorIdx !== -1) {
-      deflectors[selectedMirrorIdx].angleDeg -= 2;
+    } else if (e.key.toLowerCase() === 'l') {
+      toggleBeamLock();
+    } else if (e.key === 'Tab' && deflectors.length > 0) {
+      e.preventDefault();
+      selectedMirrorIdx = (selectedMirrorIdx + (e.shiftKey ? -1 : 1) + deflectors.length) % deflectors.length;
+    } else if (/^[1-9]$/.test(e.key)) {
+      const idx = Number(e.key) - 1;
+      if (idx < deflectors.length) selectedMirrorIdx = idx;
+    } else if ((e.key.toLowerCase() === 'q' || e.key === '[' || e.key === 'ArrowLeft') && selectedMirrorIdx !== -1) {
+      deflectors[selectedMirrorIdx].angleDeg -= step;
       updateStabilityMeters();
-    } else if ((e.key.toLowerCase() === 'e' || e.key === ']') && selectedMirrorIdx !== -1) {
-      deflectors[selectedMirrorIdx].angleDeg += 2;
+    } else if ((e.key.toLowerCase() === 'e' || e.key === ']' || e.key === 'ArrowRight') && selectedMirrorIdx !== -1) {
+      deflectors[selectedMirrorIdx].angleDeg += step;
       updateStabilityMeters();
     }
   });

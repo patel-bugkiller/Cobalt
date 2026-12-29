@@ -335,6 +335,13 @@ input[type="range"]::-webkit-slider-thumb {
   text-transform: uppercase;
 }
 
+.btn.locked {
+  background: rgba(76, 230, 255, 0.2);
+  border-color: var(--cyan-glow);
+  color: var(--cyan-glow);
+  box-shadow: 0 0 12px rgba(76, 230, 255, 0.35);
+}
+
 /* Modals */
 .modal {
   position: absolute;
