@@ -421,6 +421,125 @@
     return true;
   }
 
+  function getMirrorNormal(d, inX, inY) {
+    const rad = (d.angleDeg * Math.PI) / 180;
+    // Unit tangent along mirror surface
+    const tx = Math.cos(rad);
+    const ty = Math.sin(rad);
+    // Perpendicular unit normal
+    let nx = -ty;
+    let ny = tx;
+    // Orient normal against incoming direction so dot(in, n) < 0
+    if (inX * nx + inY * ny > 0) {
+      nx = -nx;
+      ny = -ny;
+    }
+    return { nx, ny };
+  }
+
+  function reflectVector(vx, vy, nx, ny) {
+    const dot = vx * nx + vy * ny;
+    return {
+      rx: vx - 2 * dot * nx,
+      ry: vy - 2 * dot * ny
+    };
+  }
+
+  function intersectRaySegment(ox, oy, dx, dy, ax, ay, bx, by) {
+    const sx = bx - ax;
+    const sy = by - ay;
+    const denom = dx * sy - dy * sx;
+    if (Math.abs(denom) < 1e-6) return null;
+    const t = ((ax - ox) * sy - (ay - oy) * sx) / denom;
+    const u = ((ax - ox) * dy - (ay - oy) * dx) / denom;
+    if (t > 1e-3 && u >= 0 && u <= 1) {
+      return { t, x: ox + dx * t, y: oy + dy * t };
+    }
+    return null;
+  }
+
+  function traceLightBeam(maxBounces = 6) {
+    const rad = (-angleDeg * Math.PI) / 180;
+    let ox = level.launcher.x + Math.cos(rad) * 34;
+    let oy = level.launcher.y + Math.sin(rad) * 34;
+    let dx = Math.cos(rad);
+    let dy = Math.sin(rad);
+    const segments = [];
+    const hits = [];
+
+    for (let b = 0; b <= maxBounces; b++) {
+      let closest = null;
+      let hitType = null;
+      let hitMirror = null;
+
+      // Mirror intersections
+      for (const d of deflectors) {
+        const { ax, ay, bx, by } = getDeflectorEndpoints(d);
+        const hit = intersectRaySegment(ox, oy, dx, dy, ax, ay, bx, by);
+        if (hit && (!closest || hit.t < closest.t)) {
+          closest = hit;
+          hitType = 'mirror';
+          hitMirror = d;
+        }
+      }
+
+      // Wall intersections (as 4 edges)
+      for (const w of level.walls) {
+        const edges = [
+          [w.x, w.y, w.x + w.w, w.y],
+          [w.x + w.w, w.y, w.x + w.w, w.y + w.h],
+          [w.x + w.w, w.y + w.h, w.x, w.y + w.h],
+          [w.x, w.y + w.h, w.x, w.y]
+        ];
+        for (const [ax, ay, bx, by] of edges) {
+          const hit = intersectRaySegment(ox, oy, dx, dy, ax, ay, bx, by);
+          if (hit && (!closest || hit.t < closest.t)) {
+            closest = hit;
+            hitType = 'wall';
+            hitMirror = null;
+          }
+        }
+      }
+
+      // World boundary intersections
+      const bounds = [
+        [0, 0, WORLD_W, 0],
+        [WORLD_W, 0, WORLD_W, WORLD_H],
+        [WORLD_W, WORLD_H, 0, WORLD_H],
+        [0, WORLD_H, 0, 0]
+      ];
+      for (const [ax, ay, bx, by] of bounds) {
+        const hit = intersectRaySegment(ox, oy, dx, dy, ax, ay, bx, by);
+        if (hit && (!closest || hit.t < closest.t)) {
+          closest = hit;
+          hitType = 'bound';
+          hitMirror = null;
+        }
+      }
+
+      if (!closest) break;
+
+      segments.push({ x1: ox, y1: oy, x2: closest.x, y2: closest.y });
+
+      if (hitType === 'mirror' && hitMirror) {
+        const { nx, ny } = getMirrorNormal(hitMirror, dx, dy);
+        const cosI = Math.max(-1, Math.min(1, -(dx * nx + dy * ny)));
+        const incidentDeg = (Math.acos(cosI) * 180) / Math.PI;
+        hits.push({ x: closest.x, y: closest.y, nx, ny, incidentDeg });
+
+        const { rx, ry } = reflectVector(dx, dy, nx, ny);
+        ox = closest.x + nx * 0.5;
+        oy = closest.y + ny * 0.5;
+        dx = rx;
+        dy = ry;
+      } else {
+        break;
+      }
+    }
+
+    return { segments, hits };
+  }
+
   function resolveOrbDeflector(o, d) {
     const { ax, ay, bx, by } = getDeflectorEndpoints(d);
     const cp = closestPointOnSegment(o.x, o.y, ax, ay, bx, by);
@@ -431,19 +550,20 @@
     if (distSq >= hitDist * hitDist) return false;
 
     const dist = Math.sqrt(distSq) || 0.001;
-    const nx = dx / dist;
-    const ny = dy / dist;
+    // Use true mirror surface normal oriented against incoming velocity
+    const { nx, ny } = getMirrorNormal(d, o.vx, o.vy);
     const overlap = hitDist - dist;
-    o.x += nx * overlap;
-    o.y += ny * overlap;
+    o.x += (dx / dist) * overlap;
+    o.y += (dy / dist) * overlap;
 
     const vn = o.vx * nx + o.vy * ny;
     if (vn < 0) {
-      const restitution = 0.94; // lively brass bounce
-      o.vx -= (1 + restitution) * vn * nx;
-      o.vy -= (1 + restitution) * vn * ny;
+      const { rx, ry } = reflectVector(o.vx, o.vy, nx, ny);
+      const damping = 0.96;
+      o.vx = rx * damping;
+      o.vy = ry * damping;
       o.bounces++;
-      spawnParticles(cp.x, cp.y, '#f5d48a', 14, 150);
+      spawnParticles(cp.x, cp.y, '#4ce6ff', 14, 150);
       playBounce(Math.abs(vn) / 400);
     }
     return true;
@@ -762,6 +882,48 @@
     ctx.arc(0, 0, 7, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
+
+    // Real-time reflected light beam with surface normals & incident angles
+    const { segments, hits } = traceLightBeam(6);
+    if (segments.length > 0) {
+      ctx.save();
+      ctx.lineCap = 'round';
+      for (const seg of segments) {
+        ctx.strokeStyle = 'rgba(76, 230, 255, 0.16)';
+        ctx.lineWidth = 7;
+        ctx.beginPath();
+        ctx.moveTo(seg.x1, seg.y1);
+        ctx.lineTo(seg.x2, seg.y2);
+        ctx.stroke();
+
+        ctx.strokeStyle = 'rgba(142, 240, 255, 0.55)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(seg.x1, seg.y1);
+        ctx.lineTo(seg.x2, seg.y2);
+        ctx.stroke();
+      }
+
+      // Draw surface normal vector and incident angle readout at each mirror bounce
+      ctx.font = '10px "Segoe UI", system-ui, sans-serif';
+      for (const h of hits) {
+        ctx.strokeStyle = 'rgba(245, 212, 138, 0.65)';
+        ctx.lineWidth = 1.2;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.moveTo(h.x, h.y);
+        ctx.lineTo(h.x + h.nx * 36, h.y + h.ny * 36);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.fillStyle = '#f5d48a';
+        ctx.beginPath();
+        ctx.arc(h.x, h.y, 3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillText(`θi ${Math.round(h.incidentDeg)}°`, h.x + h.nx * 40 - 16, h.y + h.ny * 40 + 3);
+      }
+      ctx.restore();
+    }
 
     // Aiming glowing beam preview
     if (state === 'aiming') {
