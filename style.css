@@ -286,6 +286,16 @@ html, body {
   background: linear-gradient(90deg, #3b82f6 0%, #93f0ff 100%);
 }
 
+.meter-fill.warn {
+  background: linear-gradient(90deg, #d97706 0%, #fbbf24 100%);
+  box-shadow: 0 0 8px rgba(251, 191, 36, 0.7);
+}
+
+.meter-fill.crit {
+  background: linear-gradient(90deg, #dc2626 0%, #ff6b6b 100%);
+  box-shadow: 0 0 10px rgba(255, 107, 107, 0.8);
+}
+
 .chute-section {
   margin-top: 10px;
   padding-top: 9px;

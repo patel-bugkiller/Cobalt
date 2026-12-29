@@ -263,6 +263,8 @@
   let selectedMirrorIdx = -1;
   let beamLocked = false;
   let shoalStabilityPenalty = 0;
+  let hazardStabilityPenalty = 0;
+  let movementStabilityPenalty = 0;
   let scale = 1;
   let offsetX = 0;
   let offsetY = 0;
@@ -337,22 +339,32 @@
     updateStabilityMeters();
   }
 
+  function applyMeterClass(el, pct) {
+    if (!el) return;
+    el.classList.toggle('warn', pct < 65 && pct >= 40);
+    el.classList.toggle('crit', pct < 40);
+  }
+
   function updateStabilityMeters() {
-    const beamPct = Math.round(Math.max(30, Math.min(100, 100 - Math.abs(powerPct - 70) * 0.45 - (state === 'flying' ? 6 : 0) - shoalStabilityPenalty)));
-    const mirrorPct = deflectors.length === 0 ? 100 : Math.round(Math.max(60, 100 - (orb ? orb.bounces * 4 : 0)));
-    const corePct = Math.round(Math.max(40, Math.min(100, 99 - Math.abs(angleDeg - 36) * 0.2 - shoalStabilityPenalty * 0.8)));
+    const totalPenalty = shoalStabilityPenalty + hazardStabilityPenalty + movementStabilityPenalty;
+    const beamPct = Math.round(Math.max(12, Math.min(100, 100 - Math.abs(powerPct - 70) * 0.45 - (state === 'flying' ? 6 : 0) - totalPenalty)));
+    const mirrorPct = deflectors.length === 0 ? 100 : Math.round(Math.max(25, 100 - (orb ? orb.bounces * 5 : 0) - movementStabilityPenalty * 0.6));
+    const corePct = Math.round(Math.max(15, Math.min(100, 99 - Math.abs(angleDeg - 36) * 0.25 - totalPenalty * 0.85)));
 
     if (meterBeamVal && meterBeamFill) {
       meterBeamVal.textContent = `${beamPct}%`;
       meterBeamFill.style.width = `${beamPct}%`;
+      applyMeterClass(meterBeamFill, beamPct);
     }
     if (meterMirrorVal && meterMirrorFill) {
       meterMirrorVal.textContent = `${mirrorPct}%`;
       meterMirrorFill.style.width = `${mirrorPct}%`;
+      applyMeterClass(meterMirrorFill, mirrorPct);
     }
     if (meterCoreVal && meterCoreFill) {
       meterCoreVal.textContent = `${corePct}%`;
       meterCoreFill.style.width = `${corePct}%`;
+      applyMeterClass(meterCoreFill, corePct);
     }
 
     // Real-time Chute A / B resource balance (always sums to 100%)
@@ -452,6 +464,7 @@
       o.vx -= (1 + restitution) * vn * nx;
       o.vy -= (1 + restitution) * vn * ny;
       o.bounces++;
+      hazardStabilityPenalty = Math.min(38, hazardStabilityPenalty + 10);
       spawnParticles(cx, cy, '#8ec5ff', 8, 90);
       playBounce(Math.abs(vn) / 500);
     }
@@ -616,6 +629,18 @@
       p.life -= dt;
       if (p.life <= 0) particles.splice(i, 1);
     }
+
+    // Smooth recovery of hazard & movement stability penalties
+    let meterDirty = false;
+    if (hazardStabilityPenalty > 0) {
+      hazardStabilityPenalty = Math.max(0, hazardStabilityPenalty - 12 * dt);
+      meterDirty = true;
+    }
+    if (movementStabilityPenalty > 0) {
+      movementStabilityPenalty = Math.max(0, movementStabilityPenalty - 14 * dt);
+      meterDirty = true;
+    }
+    if (meterDirty) updateStabilityMeters();
 
     if (state !== 'flying' || !orb) return;
 
@@ -1250,7 +1275,12 @@
     }
     if (dragMode.type === 'deflector') {
       const d = deflectors[dragMode.index];
-      d.angleDeg = (Math.atan2(pt.y - d.y, pt.x - d.x) * 180) / Math.PI;
+      const nextAngle = (Math.atan2(pt.y - d.y, pt.x - d.x) * 180) / Math.PI;
+      const delta = Math.abs(nextAngle - d.angleDeg);
+      if (delta > 3) {
+        movementStabilityPenalty = Math.min(28, movementStabilityPenalty + delta * 0.25);
+      }
+      d.angleDeg = nextAngle;
       canvas.style.cursor = 'grabbing';
       updateStabilityMeters();
     } else if (dragMode.type === 'aim') {
