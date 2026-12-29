@@ -123,6 +123,7 @@
   let chuteA = 0;
   let chuteB = 0;
   let timeLeft = 120;
+  let elapsedTime = 0;
   let tremorTimer = 16;
   let tremorActive = 0;
   let toastTimeout = null;
@@ -165,6 +166,7 @@
     chuteA = 0;
     chuteB = 0;
     timeLeft = lv.timeLimit;
+    elapsedTime = 0;
     tremorTimer = 16;
     tremorActive = 0;
     mode = 'playing';
@@ -291,6 +293,7 @@
     }
 
     // Countdown
+    elapsedTime += dt;
     if (lv.timed) {
       timeLeft -= dt;
       if (timeLeft <= 0) {
@@ -316,12 +319,22 @@
         btnPlayLvl2.classList.remove('locked');
         lvl2LockBadge.textContent = 'UNLOCKED';
       }
+      const errA = Math.abs(mirrors[0].angle - mirrors[0].targetAngle);
+      const errB = Math.abs(mirrors[1].angle - mirrors[1].targetAngle);
+      const accuracy = Math.round(Math.max(0, Math.min(100, 100 - (errA + errB) * 4)));
+      const balanceScore = Math.round(Math.max(0, 100 - Math.abs(chuteA - chuteB)));
+      const totalScore = Math.round(accuracy * 3 + stability * 3 + balanceScore * 2 + Math.max(0, 180 - elapsedTime));
+      const rank = totalScore >= 850 ? 'S' : totalScore >= 720 ? 'A' : totalScore >= 580 ? 'B' : 'C';
+
       $('complete-title').textContent = `${lv.code} COMPLETE`;
-      $('complete-desc').textContent = 'Dual output chutes stabilized and route locked.';
+      $('complete-desc').textContent = `Performance Rank: ${rank} (${totalScore} pts) — Dual output chutes stabilized.`;
       $('complete-stats').innerHTML = `
+        <div class="stat-card"><span class="label">ACCURACY</span><div class="value">${accuracy}%</div></div>
         <div class="stat-card"><span class="label">STABILITY</span><div class="value">${Math.round(stability)}%</div></div>
-        <div class="stat-card"><span class="label">CHUTE A</span><div class="value">${Math.round(chuteA)}</div></div>
-        <div class="stat-card"><span class="label">CHUTE B</span><div class="value">${Math.round(chuteB)}</div></div>
+        <div class="stat-card"><span class="label">TIME</span><div class="value">${formatTime(elapsedTime)}</div></div>
+        <div class="stat-card"><span class="label">BALANCE</span><div class="value">${balanceScore}%</div></div>
+        <div class="stat-card"><span class="label">SCORE</span><div class="value">${totalScore}</div></div>
+        <div class="stat-card"><span class="label">RANK</span><div class="value">${rank}</div></div>
       `;
       btnNextLevel.classList.toggle('hidden', currentLevelIdx >= LEVELS.length - 1);
       showOnly(screenComplete);
