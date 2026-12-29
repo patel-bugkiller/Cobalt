@@ -156,6 +156,12 @@
   const powerSlider = document.getElementById('power-slider');
   const angleValEl = document.getElementById('angle-val');
   const powerValEl = document.getElementById('power-val');
+  const meterBeamVal = document.getElementById('meter-beam-val');
+  const meterBeamFill = document.getElementById('meter-beam-fill');
+  const meterMirrorVal = document.getElementById('meter-mirror-val');
+  const meterMirrorFill = document.getElementById('meter-mirror-fill');
+  const meterCoreVal = document.getElementById('meter-core-val');
+  const meterCoreFill = document.getElementById('meter-core-fill');
   const btnLaunch = document.getElementById('btn-launch');
   const btnReset = document.getElementById('btn-reset');
   const btnLevels = document.getElementById('btn-levels');
@@ -308,6 +314,26 @@
     shotCounterEl.textContent = `${shots}`;
     const collected = stars.filter(s => s.collected).length;
     starCounterEl.textContent = `${collected} / ${stars.length}`;
+    updateStabilityMeters();
+  }
+
+  function updateStabilityMeters() {
+    const beamPct = Math.round(Math.max(48, Math.min(100, 100 - Math.abs(powerPct - 70) * 0.45 - (state === 'flying' ? 6 : 0))));
+    const mirrorPct = deflectors.length === 0 ? 100 : Math.round(Math.max(60, 100 - (orb ? orb.bounces * 4 : 0)));
+    const corePct = Math.round(Math.max(72, Math.min(100, 99 - Math.abs(angleDeg - 36) * 0.2)));
+
+    if (meterBeamVal && meterBeamFill) {
+      meterBeamVal.textContent = `${beamPct}%`;
+      meterBeamFill.style.width = `${beamPct}%`;
+    }
+    if (meterMirrorVal && meterMirrorFill) {
+      meterMirrorVal.textContent = `${mirrorPct}%`;
+      meterMirrorFill.style.width = `${mirrorPct}%`;
+    }
+    if (meterCoreVal && meterCoreFill) {
+      meterCoreVal.textContent = `${corePct}%`;
+      meterCoreFill.style.width = `${corePct}%`;
+    }
   }
 
   function spawnParticles(x, y, color, count = 14, speed = 150) {
@@ -639,27 +665,37 @@
       ctx.strokeRect(wall.x, wall.y, wall.w, wall.h);
     }
 
-    // Brass deflectors
+    // Optical cobalt mirrors (deflectors)
     for (const d of deflectors) {
       const { ax, ay, bx, by } = getDeflectorEndpoints(d);
       ctx.lineCap = 'round';
-      ctx.strokeStyle = 'rgba(245, 212, 138, 0.28)';
-      ctx.lineWidth = 18;
+      // Outer cyan aura
+      ctx.strokeStyle = 'rgba(76, 230, 255, 0.24)';
+      ctx.lineWidth = 22;
       ctx.beginPath();
       ctx.moveTo(ax, ay);
       ctx.lineTo(bx, by);
       ctx.stroke();
 
-      ctx.strokeStyle = '#e0b35e';
-      ctx.lineWidth = 9;
+      // Cobalt housing
+      ctx.strokeStyle = '#1b4f9c';
+      ctx.lineWidth = 10;
+      ctx.beginPath();
+      ctx.moveTo(ax, ay);
+      ctx.lineTo(bx, by);
+      ctx.stroke();
+
+      // Reflective glass core
+      ctx.strokeStyle = '#8ef0ff';
+      ctx.lineWidth = 3.5;
       ctx.beginPath();
       ctx.moveTo(ax, ay);
       ctx.lineTo(bx, by);
       ctx.stroke();
 
       // Handles
-      ctx.fillStyle = '#0b1930';
-      ctx.strokeStyle = '#f5d48a';
+      ctx.fillStyle = '#041026';
+      ctx.strokeStyle = '#4ce6ff';
       ctx.lineWidth = 2.5;
       for (const [hx, hy] of [[ax, ay], [bx, by]]) {
         ctx.beginPath();
@@ -668,9 +704,9 @@
         ctx.stroke();
       }
       // Pivot
-      ctx.fillStyle = '#f5d48a';
+      ctx.fillStyle = '#e8f9ff';
       ctx.beginPath();
-      ctx.arc(d.x, d.y, 4.5, 0, Math.PI * 2);
+      ctx.arc(d.x, d.y, 4, 0, Math.PI * 2);
       ctx.fill();
     }
 
@@ -727,16 +763,27 @@
     ctx.fill();
     ctx.restore();
 
-    // Aiming trajectory preview
+    // Aiming glowing beam preview
     if (state === 'aiming') {
       const pts = computePreviewPoints();
-      for (let i = 0; i < pts.length; i++) {
-        const p = pts[i];
-        const a = 1 - i / pts.length;
-        ctx.fillStyle = `rgba(245, 212, 138, ${a * 0.72})`;
+      if (pts.length > 1) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(76, 230, 255, 0.28)';
+        ctx.lineWidth = 8;
+        ctx.lineCap = 'round';
         ctx.beginPath();
-        ctx.arc(p.x, p.y, 2.2 + a * 1.8, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.moveTo(pts[0].x, pts[0].y);
+        for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+        ctx.stroke();
+
+        ctx.strokeStyle = 'rgba(142, 240, 255, 0.72)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([8, 6]);
+        ctx.beginPath();
+        ctx.moveTo(pts[0].x, pts[0].y);
+        for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+        ctx.stroke();
+        ctx.restore();
       }
     }
 
@@ -886,11 +933,13 @@
   angleSlider.addEventListener('input', () => {
     angleDeg = Number(angleSlider.value);
     angleValEl.textContent = `${angleDeg}°`;
+    updateStabilityMeters();
   });
 
   powerSlider.addEventListener('input', () => {
     powerPct = Number(powerSlider.value);
     powerValEl.textContent = `${powerPct}%`;
+    updateStabilityMeters();
   });
 
   btnLaunch.addEventListener('click', launchOrb);

@@ -42,6 +42,22 @@
     <main class="stage-wrap">
       <canvas id="game-canvas"></canvas>
 
+      <aside class="telemetry-panel" aria-label="Stability Meters">
+        <div class="telemetry-title">STABILITY</div>
+        <div class="meter">
+          <div class="meter-label"><span>BEAM</span><span id="meter-beam-val">92%</span></div>
+          <div class="meter-track"><div id="meter-beam-fill" class="meter-fill" style="width:92%"></div></div>
+        </div>
+        <div class="meter">
+          <div class="meter-label"><span>MIRRORS</span><span id="meter-mirror-val">100%</span></div>
+          <div class="meter-track"><div id="meter-mirror-fill" class="meter-fill" style="width:100%"></div></div>
+        </div>
+        <div class="meter">
+          <div class="meter-label"><span>CORE</span><span id="meter-core-val">98%</span></div>
+          <div class="meter-track"><div id="meter-core-fill" class="meter-fill meter-fill-cyan" style="width:98%"></div></div>
+        </div>
+      </aside>
+
       <div id="hint-banner" class="hint-banner">
         Drag the sextant arc to aim &amp; set power. Drag brass deflectors to rotate them. Click <strong>Launch</strong> or press <strong>Space</strong>.
       </div>
