@@ -1,0 +1,948 @@
+(() => {
+  'use strict';
+
+  // Logical coordinate system (scaled cleanly to any viewport)
+  const WORLD_W = 1000;
+  const WORLD_H = 560;
+  const GRAVITY = 520; // px / s^2
+  const ORB_RADIUS = 11;
+  const TARGET_RADIUS = 24;
+  const STAR_RADIUS = 14;
+  const MAX_SPEED = 780;
+  const MIN_SPEED = 240;
+
+  // Handcrafted nautical puzzle levels
+  const LEVELS = [
+    {
+      name: 'I. First Bearing',
+      hint: 'Drag the sextant arc to aim & set power, then press Space or Launch.',
+      launcher: { x: 110, y: 420 },
+      angle: 36,
+      power: 72,
+      target: { x: 830, y: 380 },
+      stars: [
+        { x: 350, y: 265 },
+        { x: 520, y: 225 },
+        { x: 700, y: 280 }
+      ],
+      walls: [
+        { x: 470, y: 380, w: 40, h: 180 }
+      ],
+      deflectors: [],
+      currents: []
+    },
+    {
+      name: 'II. Brass Deflector',
+      hint: 'Drag the brass deflector ends to rotate it and bounce the orb into the beacon.',
+      launcher: { x: 110, y: 430 },
+      angle: 48,
+      power: 78,
+      target: { x: 820, y: 420 },
+      stars: [
+        { x: 300, y: 240 },
+        { x: 530, y: 170 },
+        { x: 710, y: 310 }
+      ],
+      walls: [
+        { x: 495, y: 260, w: 36, h: 300 }
+      ],
+      deflectors: [
+        { x: 515, y: 145, len: 130, angleDeg: 18, movable: true }
+      ],
+      currents: []
+    },
+    {
+      name: 'III. Double Meridian',
+      hint: 'Two rotatable brass deflectors guide the orb through the iron bulkhead.',
+      launcher: { x: 105, y: 440 },
+      angle: 55,
+      power: 80,
+      target: { x: 860, y: 190 },
+      stars: [
+        { x: 280, y: 210 },
+        { x: 500, y: 320 },
+        { x: 710, y: 250 }
+      ],
+      walls: [
+        { x: 360, y: 250, w: 32, h: 310 },
+        { x: 640, y: 0, w: 32, h: 210 }
+      ],
+      deflectors: [
+        { x: 320, y: 135, len: 120, angleDeg: -10, movable: true },
+        { x: 530, y: 410, len: 130, angleDeg: -22, movable: true }
+      ],
+      currents: []
+    },
+    {
+      name: 'IV. Trade Winds',
+      hint: 'Cobalt wind currents bend your orb mid-flight. Use them to clear the wall.',
+      launcher: { x: 110, y: 410 },
+      angle: 28,
+      power: 68,
+      target: { x: 840, y: 220 },
+      stars: [
+        { x: 370, y: 320 },
+        { x: 540, y: 230 },
+        { x: 710, y: 190 }
+      ],
+      walls: [
+        { x: 460, y: 360, w: 120, h: 200 }
+      ],
+      deflectors: [],
+      currents: [
+        { x: 390, y: 140, w: 190, h: 210, ax: 110, ay: -420 }
+      ]
+    },
+    {
+      name: 'V. The Astrolabe Arch',
+      hint: 'Bank off the upper deflector and thread the needle between the bulkheads.',
+      launcher: { x: 105, y: 440 },
+      angle: 60,
+      power: 88,
+      target: { x: 850, y: 430 },
+      stars: [
+        { x: 310, y: 175 },
+        { x: 580, y: 280 },
+        { x: 760, y: 370 }
+      ],
+      walls: [
+        { x: 410, y: 220, w: 34, h: 340 },
+        { x: 650, y: 0, w: 34, h: 250 }
+      ],
+      deflectors: [
+        { x: 430, y: 110, len: 140, angleDeg: 25, movable: true },
+        { x: 715, y: 310, len: 110, angleDeg: -35, movable: true }
+      ],
+      currents: [
+        { x: 180, y: 120, w: 140, h: 200, ax: 0, ay: -220 }
+      ]
+    },
+    {
+      name: 'VI. Polaris Finale',
+      hint: 'Combine wind currents and brass deflectors to lock the final bearing.',
+      launcher: { x: 100, y: 435 },
+      angle: 50,
+      power: 84,
+      target: { x: 870, y: 155 },
+      stars: [
+        { x: 300, y: 250 },
+        { x: 540, y: 180 },
+        { x: 760, y: 255 }
+      ],
+      walls: [
+        { x: 350, y: 310, w: 30, h: 250 },
+        { x: 575, y: 230, w: 30, h: 330 },
+        { x: 730, y: 0, w: 30, h: 120 }
+      ],
+      deflectors: [
+        { x: 465, y: 115, len: 125, angleDeg: 14, movable: true },
+        { x: 765, y: 350, len: 125, angleDeg: -28, movable: true }
+      ],
+      currents: [
+        { x: 615, y: 150, w: 110, h: 240, ax: 140, ay: -360 }
+      ]
+    }
+  ];
+
+  // DOM elements
+  const canvas = document.getElementById('game-canvas');
+  const ctx = canvas.getContext('2d');
+  const levelNameEl = document.getElementById('level-name');
+  const levelCounterEl = document.getElementById('level-counter');
+  const shotCounterEl = document.getElementById('shot-counter');
+  const starCounterEl = document.getElementById('star-counter');
+  const hintBannerEl = document.getElementById('hint-banner');
+  const angleSlider = document.getElementById('angle-slider');
+  const powerSlider = document.getElementById('power-slider');
+  const angleValEl = document.getElementById('angle-val');
+  const powerValEl = document.getElementById('power-val');
+  const btnLaunch = document.getElementById('btn-launch');
+  const btnReset = document.getElementById('btn-reset');
+  const btnLevels = document.getElementById('btn-levels');
+  const btnMute = document.getElementById('btn-mute');
+  const levelsModal = document.getElementById('levels-modal');
+  const btnCloseLevels = document.getElementById('btn-close-levels');
+  const levelGrid = document.getElementById('level-grid');
+  const winModal = document.getElementById('win-modal');
+  const winSubtitle = document.getElementById('win-subtitle');
+  const winStars = document.getElementById('win-stars');
+  const btnReplay = document.getElementById('btn-replay');
+  const btnNext = document.getElementById('btn-next');
+
+  // Audio synthesizer (Web Audio API)
+  let audioCtx = null;
+  let muted = false;
+
+  function ensureAudio() {
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) audioCtx = new AC();
+    }
+    if (audioCtx && audioCtx.state === 'suspended') {
+      audioCtx.resume().catch(() => {});
+    }
+  }
+
+  function playTone(freq, dur = 0.14, type = 'triangle', gainPeak = 0.12) {
+    if (muted) return;
+    ensureAudio();
+    if (!audioCtx) return;
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.exponentialRampToValueAtTime(gainPeak, now + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start(now);
+    osc.stop(now + dur + 0.02);
+  }
+
+  function playLaunch() {
+    playTone(190, 0.18, 'sine', 0.14);
+    setTimeout(() => playTone(320, 0.12, 'triangle', 0.08), 40);
+  }
+
+  function playBounce(intensity = 1) {
+    const f = 260 + Math.min(intensity, 1) * 240;
+    playTone(f, 0.1, 'triangle', 0.09);
+  }
+
+  function playStar() {
+    playTone(587.33, 0.16, 'sine', 0.12);
+    setTimeout(() => playTone(880, 0.22, 'sine', 0.1), 65);
+  }
+
+  function playWin() {
+    [523.25, 659.25, 783.99, 1046.5].forEach((n, i) => {
+      setTimeout(() => playTone(n, 0.28, 'sine', 0.11), i * 80);
+    });
+  }
+
+  // State
+  let currentLevelIdx = 0;
+  let bestStars = LEVELS.map(() => 0);
+  let level = null;
+  let deflectors = [];
+  let stars = [];
+  let orb = null;
+  let trail = [];
+  let particles = [];
+  let bgStars = [];
+  let shots = 0;
+  let angleDeg = 36;
+  let powerPct = 72;
+  let state = 'aiming'; // 'aiming' | 'flying' | 'won'
+  let dragMode = null; // null | 'aim' | { type: 'deflector', index }
+  let scale = 1;
+  let offsetX = 0;
+  let offsetY = 0;
+  let lastTime = 0;
+
+  // Decorative background starfield
+  for (let i = 0; i < 95; i++) {
+    bgStars.push({
+      x: Math.random() * WORLD_W,
+      y: Math.random() * WORLD_H,
+      r: Math.random() * 1.4 + 0.4,
+      a: Math.random() * 0.45 + 0.15,
+      tw: Math.random() * Math.PI * 2
+    });
+  }
+
+  function resizeCanvas() {
+    const rect = canvas.parentElement.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.max(1, Math.floor(rect.width * dpr));
+    canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+    canvas.style.width = `${rect.width}px`;
+    canvas.style.height = `${rect.height}px`;
+
+    scale = Math.min(rect.width / WORLD_W, rect.height / WORLD_H);
+    offsetX = (rect.width - WORLD_W * scale) / 2;
+    offsetY = (rect.height - WORLD_H * scale) / 2;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function screenToWorld(clientX, clientY) {
+    const rect = canvas.getBoundingClientRect();
+    return {
+      x: (clientX - rect.left - offsetX) / scale,
+      y: (clientY - rect.top - offsetY) / scale
+    };
+  }
+
+  function loadLevel(idx, keepDeflectors = false) {
+    currentLevelIdx = (idx + LEVELS.length) % LEVELS.length;
+    level = LEVELS[currentLevelIdx];
+
+    if (!keepDeflectors) {
+      deflectors = level.deflectors.map(d => ({ ...d }));
+      angleDeg = level.angle;
+      powerPct = level.power;
+    }
+
+    stars = level.stars.map(s => ({ ...s, collected: false }));
+    orb = null;
+    trail = [];
+    particles = [];
+    shots = 0;
+    state = 'aiming';
+
+    angleSlider.value = angleDeg;
+    powerSlider.value = powerPct;
+    angleValEl.textContent = `${Math.round(angleDeg)}°`;
+    powerValEl.textContent = `${Math.round(powerPct)}%`;
+
+    levelNameEl.textContent = level.name;
+    levelCounterEl.textContent = `${currentLevelIdx + 1} / ${LEVELS.length}`;
+    hintBannerEl.textContent = level.hint;
+    winModal.classList.add('hidden');
+    updateHUD();
+  }
+
+  function updateHUD() {
+    shotCounterEl.textContent = `${shots}`;
+    const collected = stars.filter(s => s.collected).length;
+    starCounterEl.textContent = `${collected} / ${stars.length}`;
+  }
+
+  function spawnParticles(x, y, color, count = 14, speed = 150) {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = (0.35 + Math.random() * 0.65) * speed;
+      particles.push({
+        x, y,
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp,
+        life: 0.45 + Math.random() * 0.35,
+        maxLife: 0.8,
+        r: 2 + Math.random() * 2.5,
+        color
+      });
+    }
+  }
+
+  function launchOrb() {
+    if (state === 'won') return;
+    const rad = (-angleDeg * Math.PI) / 180;
+    const speed = MIN_SPEED + (powerPct / 100) * (MAX_SPEED - MIN_SPEED);
+    const lx = level.launcher.x + Math.cos(rad) * 34;
+    const ly = level.launcher.y + Math.sin(rad) * 34;
+
+    stars.forEach(s => { s.collected = false; });
+    orb = {
+      x: lx,
+      y: ly,
+      vx: Math.cos(rad) * speed,
+      vy: Math.sin(rad) * speed,
+      life: 0,
+      bounces: 0
+    };
+    trail = [];
+    shots += 1;
+    state = 'flying';
+    updateHUD();
+    spawnParticles(lx, ly, '#f5d48a', 12, 120);
+    playLaunch();
+  }
+
+  function getDeflectorEndpoints(d) {
+    const rad = (d.angleDeg * Math.PI) / 180;
+    const hx = Math.cos(rad) * (d.len / 2);
+    const hy = Math.sin(rad) * (d.len / 2);
+    return {
+      ax: d.x - hx, ay: d.y - hy,
+      bx: d.x + hx, by: d.y + hy
+    };
+  }
+
+  function closestPointOnSegment(px, py, ax, ay, bx, by) {
+    const abx = bx - ax;
+    const aby = by - ay;
+    const lenSq = abx * abx + aby * aby;
+    const t = lenSq > 0 ? Math.max(0, Math.min(1, ((px - ax) * abx + (py - ay) * aby) / lenSq)) : 0;
+    return { x: ax + t * abx, y: ay + t * aby, t };
+  }
+
+  function resolveOrbWall(o, w) {
+    const cx = Math.max(w.x, Math.min(o.x, w.x + w.w));
+    const cy = Math.max(w.y, Math.min(o.y, w.y + w.h));
+    const dx = o.x - cx;
+    const dy = o.y - cy;
+    const distSq = dx * dx + dy * dy;
+    if (distSq >= ORB_RADIUS * ORB_RADIUS) return false;
+
+    const dist = Math.sqrt(distSq) || 0.001;
+    const nx = dx / dist;
+    const ny = dy / dist;
+    const overlap = ORB_RADIUS - dist;
+    o.x += nx * overlap;
+    o.y += ny * overlap;
+
+    const vn = o.vx * nx + o.vy * ny;
+    if (vn < 0) {
+      const restitution = 0.72;
+      o.vx -= (1 + restitution) * vn * nx;
+      o.vy -= (1 + restitution) * vn * ny;
+      o.bounces++;
+      spawnParticles(cx, cy, '#8ec5ff', 8, 90);
+      playBounce(Math.abs(vn) / 500);
+    }
+    return true;
+  }
+
+  function resolveOrbDeflector(o, d) {
+    const { ax, ay, bx, by } = getDeflectorEndpoints(d);
+    const cp = closestPointOnSegment(o.x, o.y, ax, ay, bx, by);
+    const dx = o.x - cp.x;
+    const dy = o.y - cp.y;
+    const hitDist = ORB_RADIUS + 6;
+    const distSq = dx * dx + dy * dy;
+    if (distSq >= hitDist * hitDist) return false;
+
+    const dist = Math.sqrt(distSq) || 0.001;
+    const nx = dx / dist;
+    const ny = dy / dist;
+    const overlap = hitDist - dist;
+    o.x += nx * overlap;
+    o.y += ny * overlap;
+
+    const vn = o.vx * nx + o.vy * ny;
+    if (vn < 0) {
+      const restitution = 0.94; // lively brass bounce
+      o.vx -= (1 + restitution) * vn * nx;
+      o.vy -= (1 + restitution) * vn * ny;
+      o.bounces++;
+      spawnParticles(cp.x, cp.y, '#f5d48a', 14, 150);
+      playBounce(Math.abs(vn) / 400);
+    }
+    return true;
+  }
+
+  function stepPhysics(dt) {
+    // Particles always animate
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vy += 120 * dt;
+      p.life -= dt;
+      if (p.life <= 0) particles.splice(i, 1);
+    }
+
+    if (state !== 'flying' || !orb) return;
+
+    const subSteps = 4;
+    const sdt = dt / subSteps;
+
+    for (let s = 0; s < subSteps; s++) {
+      let ax = 0;
+      let ay = GRAVITY;
+
+      // Apply wind currents
+      for (const c of level.currents) {
+        if (orb.x >= c.x && orb.x <= c.x + c.w && orb.y >= c.y && orb.y <= c.y + c.h) {
+          ax += c.ax;
+          ay += c.ay;
+        }
+      }
+
+      orb.vx += ax * sdt;
+      orb.vy += ay * sdt;
+      orb.x += orb.vx * sdt;
+      orb.y += orb.vy * sdt;
+      orb.life += sdt;
+
+      // World bounds (soft top/sides, reset on bottom)
+      if (orb.x - ORB_RADIUS < 0) {
+        orb.x = ORB_RADIUS;
+        orb.vx = Math.abs(orb.vx) * 0.72;
+        playBounce(0.5);
+      } else if (orb.x + ORB_RADIUS > WORLD_W) {
+        orb.x = WORLD_W - ORB_RADIUS;
+        orb.vx = -Math.abs(orb.vx) * 0.72;
+        playBounce(0.5);
+      }
+      if (orb.y - ORB_RADIUS < 0) {
+        orb.y = ORB_RADIUS;
+        orb.vy = Math.abs(orb.vy) * 0.72;
+        playBounce(0.5);
+      }
+
+      // Collisions
+      for (const w of level.walls) resolveOrbWall(orb, w);
+      for (const d of deflectors) resolveOrbDeflector(orb, d);
+
+      // Stars
+      for (const st of stars) {
+        if (st.collected) continue;
+        const dx = orb.x - st.x;
+        const dy = orb.y - st.y;
+        if (dx * dx + dy * dy <= (ORB_RADIUS + STAR_RADIUS) ** 2) {
+          st.collected = true;
+          updateHUD();
+          spawnParticles(st.x, st.y, '#66d9ff', 18, 160);
+          playStar();
+        }
+      }
+
+      // Target beacon
+      const tdx = orb.x - level.target.x;
+      const tdy = orb.y - level.target.y;
+      if (tdx * tdx + tdy * tdy <= (ORB_RADIUS + TARGET_RADIUS - 4) ** 2) {
+        state = 'won';
+        const collected = stars.filter(st => st.collected).length;
+        bestStars[currentLevelIdx] = Math.max(bestStars[currentLevelIdx], collected);
+        spawnParticles(level.target.x, level.target.y, '#f5d48a', 34, 240);
+        spawnParticles(level.target.x, level.target.y, '#66d9ff', 22, 180);
+        playWin();
+        showWinModal(collected);
+        return;
+      }
+
+      // Out of bounds / stalled
+      if (orb.y > WORLD_H + 80 || orb.life > 12) {
+        state = 'aiming';
+        orb = null;
+        return;
+      }
+    }
+
+    trail.push({ x: orb.x, y: orb.y });
+    if (trail.length > 48) trail.shift();
+  }
+
+  function showWinModal(collected) {
+    winSubtitle.textContent = `Target captured in ${shots} ${shots === 1 ? 'shot' : 'shots'}.`;
+    winStars.textContent = '★'.repeat(collected) + '☆'.repeat(stars.length - collected);
+    btnNext.textContent = currentLevelIdx === LEVELS.length - 1 ? 'Play Again' : 'Next Chart';
+    setTimeout(() => {
+      if (state === 'won') winModal.classList.remove('hidden');
+    }, 450);
+  }
+
+  function computePreviewPoints() {
+    const rad = (-angleDeg * Math.PI) / 180;
+    const speed = MIN_SPEED + (powerPct / 100) * (MAX_SPEED - MIN_SPEED);
+    let x = level.launcher.x + Math.cos(rad) * 34;
+    let y = level.launcher.y + Math.sin(rad) * 34;
+    let vx = Math.cos(rad) * speed;
+    let vy = Math.sin(rad) * speed;
+    const pts = [];
+    const dt = 0.032;
+    for (let i = 0; i < 24; i++) {
+      let ax = 0;
+      let ay = GRAVITY;
+      for (const c of level.currents) {
+        if (x >= c.x && x <= c.x + c.w && y >= c.y && y <= c.y + c.h) {
+          ax += c.ax;
+          ay += c.ay;
+        }
+      }
+      vx += ax * dt;
+      vy += ay * dt;
+      x += vx * dt;
+      y += vy * dt;
+      pts.push({ x, y });
+    }
+    return pts;
+  }
+
+  function render(timeSec) {
+    const w = canvas.clientWidth;
+    const h = canvas.clientHeight;
+    ctx.clearRect(0, 0, w, h);
+
+    ctx.save();
+    ctx.translate(offsetX, offsetY);
+    ctx.scale(scale, scale);
+
+    // Chart background frame
+    ctx.fillStyle = 'rgba(7, 21, 44, 0.72)';
+    ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+
+    // Subtle nautical grid
+    ctx.strokeStyle = 'rgba(102, 163, 255, 0.08)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let x = 0; x <= WORLD_W; x += 50) {
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, WORLD_H);
+    }
+    for (let y = 0; y <= WORLD_H; y += 50) {
+      ctx.moveTo(0, y);
+      ctx.lineTo(WORLD_W, y);
+    }
+    ctx.stroke();
+
+    // Decorative astrolabe rings
+    ctx.strokeStyle = 'rgba(224, 179, 94, 0.09)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.arc(WORLD_W / 2, WORLD_H / 2, 220, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(WORLD_W / 2, WORLD_H / 2, 340, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Twinkling stars
+    for (const bs of bgStars) {
+      const alpha = bs.a + Math.sin(timeSec * 1.6 + bs.tw) * 0.1;
+      ctx.fillStyle = `rgba(215, 232, 255, ${Math.max(0.05, alpha)})`;
+      ctx.beginPath();
+      ctx.arc(bs.x, bs.y, bs.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Wind currents
+    for (const c of level.currents) {
+      ctx.fillStyle = 'rgba(102, 217, 255, 0.08)';
+      ctx.strokeStyle = 'rgba(102, 217, 255, 0.28)';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([6, 6]);
+      ctx.fillRect(c.x, c.y, c.w, c.h);
+      ctx.strokeRect(c.x, c.y, c.w, c.h);
+      ctx.setLineDash([]);
+
+      // Animated wind arrows
+      const len = Math.hypot(c.ax, c.ay) || 1;
+      const ux = c.ax / len;
+      const uy = c.ay / len;
+      ctx.strokeStyle = 'rgba(102, 217, 255, 0.48)';
+      ctx.lineWidth = 2;
+      for (let gx = c.x + 30; gx < c.x + c.w - 15; gx += 48) {
+        for (let gy = c.y + 30; gy < c.y + c.h - 15; gy += 48) {
+          const shift = ((timeSec * 36) % 24) - 12;
+          const px = gx + ux * shift;
+          const py = gy + uy * shift;
+          ctx.beginPath();
+          ctx.moveTo(px - ux * 10, py - uy * 10);
+          ctx.lineTo(px + ux * 10, py + uy * 10);
+          ctx.stroke();
+        }
+      }
+    }
+
+    // Walls (iron bulkheads)
+    for (const wall of level.walls) {
+      const grad = ctx.createLinearGradient(wall.x, wall.y, wall.x + wall.w, wall.y + wall.h);
+      grad.addColorStop(0, '#2a4166');
+      grad.addColorStop(1, '#162642');
+      ctx.fillStyle = grad;
+      ctx.strokeStyle = '#6285ba';
+      ctx.lineWidth = 2;
+      ctx.fillRect(wall.x, wall.y, wall.w, wall.h);
+      ctx.strokeRect(wall.x, wall.y, wall.w, wall.h);
+    }
+
+    // Brass deflectors
+    for (const d of deflectors) {
+      const { ax, ay, bx, by } = getDeflectorEndpoints(d);
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = 'rgba(245, 212, 138, 0.28)';
+      ctx.lineWidth = 18;
+      ctx.beginPath();
+      ctx.moveTo(ax, ay);
+      ctx.lineTo(bx, by);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#e0b35e';
+      ctx.lineWidth = 9;
+      ctx.beginPath();
+      ctx.moveTo(ax, ay);
+      ctx.lineTo(bx, by);
+      ctx.stroke();
+
+      // Handles
+      ctx.fillStyle = '#0b1930';
+      ctx.strokeStyle = '#f5d48a';
+      ctx.lineWidth = 2.5;
+      for (const [hx, hy] of [[ax, ay], [bx, by]]) {
+        ctx.beginPath();
+        ctx.arc(hx, hy, 7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+      // Pivot
+      ctx.fillStyle = '#f5d48a';
+      ctx.beginPath();
+      ctx.arc(d.x, d.y, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Collectible stars
+    for (const st of stars) {
+      if (st.collected) continue;
+      const pulse = 1 + Math.sin(timeSec * 3.5 + st.x * 0.02) * 0.1;
+      ctx.save();
+      ctx.translate(st.x, st.y);
+      ctx.scale(pulse, pulse);
+      ctx.fillStyle = 'rgba(102, 217, 255, 0.22)';
+      ctx.beginPath();
+      ctx.arc(0, 0, STAR_RADIUS + 6, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#66d9ff';
+      ctx.strokeStyle = '#e8f9ff';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const a = (i * Math.PI) / 4;
+        const r = i % 2 === 0 ? STAR_RADIUS : STAR_RADIUS * 0.42;
+        if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+        else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Target beacon
+    const t = level.target;
+    const tPulse = 1 + Math.sin(timeSec * 2.8) * 0.08;
+    ctx.save();
+    ctx.translate(t.x, t.y);
+    ctx.strokeStyle = 'rgba(245, 212, 138, 0.35)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, TARGET_RADIUS * 1.45 * tPulse, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.fillStyle = 'rgba(224, 179, 94, 0.18)';
+    ctx.strokeStyle = '#f5d48a';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(0, 0, TARGET_RADIUS, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#66d9ff';
+    ctx.beginPath();
+    ctx.arc(0, 0, 7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // Aiming trajectory preview
+    if (state === 'aiming') {
+      const pts = computePreviewPoints();
+      for (let i = 0; i < pts.length; i++) {
+        const p = pts[i];
+        const a = 1 - i / pts.length;
+        ctx.fillStyle = `rgba(245, 212, 138, ${a * 0.72})`;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 2.2 + a * 1.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Sextant launcher
+    const l = level.launcher;
+    const rad = (-angleDeg * Math.PI) / 180;
+    ctx.save();
+    ctx.translate(l.x, l.y);
+    // Sextant arc
+    ctx.strokeStyle = 'rgba(224, 179, 94, 0.55)';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(0, 0, 44, -Math.PI * 0.52, Math.PI * 0.15);
+    ctx.stroke();
+
+    // Barrel
+    ctx.rotate(rad);
+    ctx.fillStyle = '#e0b35e';
+    ctx.strokeStyle = '#fff0c2';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(0, -8, 36, 16, 4);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+
+    // Base hub
+    ctx.fillStyle = '#11294d';
+    ctx.strokeStyle = '#f5d48a';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(l.x, l.y, 18, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#66d9ff';
+    ctx.beginPath();
+    ctx.arc(l.x, l.y, 6, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Orb trail
+    if (trail.length > 1) {
+      for (let i = 1; i < trail.length; i++) {
+        const a = i / trail.length;
+        ctx.strokeStyle = `rgba(102, 217, 255, ${a * 0.55})`;
+        ctx.lineWidth = a * 6;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(trail[i - 1].x, trail[i - 1].y);
+        ctx.lineTo(trail[i].x, trail[i].y);
+        ctx.stroke();
+      }
+    }
+
+    // Active orb
+    if (orb) {
+      const grad = ctx.createRadialGradient(orb.x - 4, orb.y - 4, 2, orb.x, orb.y, ORB_RADIUS);
+      grad.addColorStop(0, '#fff7d6');
+      grad.addColorStop(0.55, '#e0b35e');
+      grad.addColorStop(1, '#8c5d19');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(orb.x, orb.y, ORB_RADIUS, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Particles
+    for (const p of particles) {
+      ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    // Border frame
+    ctx.strokeStyle = 'rgba(224, 179, 94, 0.35)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(1, 1, WORLD_W - 2, WORLD_H - 2);
+
+    ctx.restore();
+  }
+
+  function loop(ts) {
+    const now = ts * 0.001;
+    const dt = Math.min(0.05, Math.max(0, lastTime ? now - lastTime : 0.016));
+    lastTime = now;
+    stepPhysics(dt);
+    render(now);
+    requestAnimationFrame(loop);
+  }
+
+  // Pointer interactions (rotate deflectors OR aim sextant)
+  canvas.addEventListener('pointerdown', (e) => {
+    const pt = screenToWorld(e.clientX, e.clientY);
+
+    // Check deflector handles first
+    for (let i = 0; i < deflectors.length; i++) {
+      const d = deflectors[i];
+      if (!d.movable) continue;
+      const { ax, ay, bx, by } = getDeflectorEndpoints(d);
+      if (Math.hypot(pt.x - ax, pt.y - ay) < 20 || Math.hypot(pt.x - bx, pt.y - by) < 20) {
+        dragMode = { type: 'deflector', index: i };
+        canvas.setPointerCapture(e.pointerId);
+        return;
+      }
+    }
+
+    // Otherwise aim sextant
+    if (state === 'aiming' || state === 'flying') {
+      dragMode = { type: 'aim' };
+      canvas.setPointerCapture(e.pointerId);
+      updateAimFromPoint(pt);
+    }
+  });
+
+  canvas.addEventListener('pointermove', (e) => {
+    if (!dragMode) return;
+    const pt = screenToWorld(e.clientX, e.clientY);
+    if (dragMode.type === 'deflector') {
+      const d = deflectors[dragMode.index];
+      d.angleDeg = (Math.atan2(pt.y - d.y, pt.x - d.x) * 180) / Math.PI;
+    } else if (dragMode.type === 'aim') {
+      updateAimFromPoint(pt);
+    }
+  });
+
+  canvas.addEventListener('pointerup', () => {
+    dragMode = null;
+  });
+
+  function updateAimFromPoint(pt) {
+    const l = level.launcher;
+    const dx = pt.x - l.x;
+    const dy = l.y - pt.y;
+    const deg = (Math.atan2(dy, dx) * 180) / Math.PI;
+    angleDeg = Math.max(-15, Math.min(85, deg));
+    const dist = Math.hypot(dx, dy);
+    powerPct = Math.max(25, Math.min(100, (dist / 260) * 100));
+    angleSlider.value = Math.round(angleDeg);
+    powerSlider.value = Math.round(powerPct);
+    angleValEl.textContent = `${Math.round(angleDeg)}°`;
+    powerValEl.textContent = `${Math.round(powerPct)}%`;
+  }
+
+  // Controls
+  angleSlider.addEventListener('input', () => {
+    angleDeg = Number(angleSlider.value);
+    angleValEl.textContent = `${angleDeg}°`;
+  });
+
+  powerSlider.addEventListener('input', () => {
+    powerPct = Number(powerSlider.value);
+    powerValEl.textContent = `${powerPct}%`;
+  });
+
+  btnLaunch.addEventListener('click', launchOrb);
+  btnReset.addEventListener('click', () => loadLevel(currentLevelIdx, false));
+  btnReplay.addEventListener('click', () => loadLevel(currentLevelIdx, true));
+  btnNext.addEventListener('click', () => loadLevel(currentLevelIdx + 1, false));
+
+  btnMute.addEventListener('click', () => {
+    muted = !muted;
+    btnMute.textContent = muted ? '🔇' : '🔊';
+  });
+
+  function buildLevelGrid() {
+    levelGrid.innerHTML = '';
+    LEVELS.forEach((lv, i) => {
+      const tile = document.createElement('button');
+      tile.className = `level-tile${i === currentLevelIdx ? ' active' : ''}`;
+      const st = bestStars[i];
+      tile.innerHTML = `
+        <div class="num">${i + 1}</div>
+        <div class="name">${lv.name.replace(/^[IVX]+\.\s*/, '')}</div>
+        <div class="stars">${'★'.repeat(st)}${'☆'.repeat(3 - st)}</div>
+      `;
+      tile.addEventListener('click', () => {
+        loadLevel(i, false);
+        levelsModal.classList.add('hidden');
+      });
+      levelGrid.appendChild(tile);
+    });
+  }
+
+  btnLevels.addEventListener('click', () => {
+    buildLevelGrid();
+    levelsModal.classList.remove('hidden');
+  });
+
+  btnCloseLevels.addEventListener('click', () => levelsModal.classList.add('hidden'));
+
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'Space') {
+      e.preventDefault();
+      if (state === 'won') loadLevel(currentLevelIdx + 1, false);
+      else launchOrb();
+    } else if (e.key.toLowerCase() === 'r') {
+      loadLevel(currentLevelIdx, false);
+    }
+  });
+
+  window.addEventListener('resize', resizeCanvas);
+
+  // Boot
+  resizeCanvas();
+  loadLevel(0, false);
+  requestAnimationFrame(loop);
+})();
