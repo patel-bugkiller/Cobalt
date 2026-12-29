@@ -922,19 +922,28 @@
 
     // Real-time reflected light beam with surface normals & incident angles
     const { segments, hits } = traceLightBeam(6);
+    let beamOnTarget = false;
+    let minBeamDist = Infinity;
+    for (const seg of segments) {
+      const cp = closestPointOnSegment(level.target.x, level.target.y, seg.x1, seg.y1, seg.x2, seg.y2);
+      const d = Math.hypot(level.target.x - cp.x, level.target.y - cp.y);
+      if (d < minBeamDist) minBeamDist = d;
+      if (d <= TARGET_RADIUS) beamOnTarget = true;
+    }
+
     if (segments.length > 0) {
       ctx.save();
       ctx.lineCap = 'round';
       for (const seg of segments) {
-        ctx.strokeStyle = 'rgba(76, 230, 255, 0.16)';
-        ctx.lineWidth = 7;
+        ctx.strokeStyle = beamOnTarget ? 'rgba(102, 255, 204, 0.22)' : 'rgba(76, 230, 255, 0.16)';
+        ctx.lineWidth = beamOnTarget ? 9 : 7;
         ctx.beginPath();
         ctx.moveTo(seg.x1, seg.y1);
         ctx.lineTo(seg.x2, seg.y2);
         ctx.stroke();
 
-        ctx.strokeStyle = 'rgba(142, 240, 255, 0.55)';
-        ctx.lineWidth = 1.6;
+        ctx.strokeStyle = beamOnTarget ? 'rgba(150, 255, 224, 0.85)' : 'rgba(142, 240, 255, 0.55)';
+        ctx.lineWidth = beamOnTarget ? 2.2 : 1.6;
         ctx.beginPath();
         ctx.moveTo(seg.x1, seg.y1);
         ctx.lineTo(seg.x2, seg.y2);
@@ -986,9 +995,14 @@
       }
     }
 
-    // Sextant launcher
+    // Sextant launcher & navigation bearing arc
     const l = level.launcher;
     const rad = (-angleDeg * Math.PI) / 180;
+    const targetBearingRad = Math.atan2(t.y - l.y, t.x - l.x);
+    const targetBearingDeg = Math.round((-targetBearingRad * 180) / Math.PI);
+    const targetDist = Math.round(Math.hypot(t.x - l.x, t.y - l.y));
+    const deltaDeg = Math.round(angleDeg - targetBearingDeg);
+
     ctx.save();
     ctx.translate(l.x, l.y);
     // Sextant arc
@@ -997,6 +1011,19 @@
     ctx.beginPath();
     ctx.arc(0, 0, 44, -Math.PI * 0.52, Math.PI * 0.15);
     ctx.stroke();
+
+    // Target bearing tick on sextant arc
+    const tx = Math.cos(targetBearingRad) * 44;
+    const ty = Math.sin(targetBearingRad) * 44;
+    ctx.strokeStyle = beamOnTarget ? '#66ffcc' : '#4ce6ff';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(Math.cos(targetBearingRad) * 37, Math.sin(targetBearingRad) * 37);
+    ctx.lineTo(Math.cos(targetBearingRad) * 51, Math.sin(targetBearingRad) * 51);
+    ctx.stroke();
+    ctx.fillStyle = beamOnTarget ? '#66ffcc' : '#8ef0ff';
+    ctx.font = '9px "Segoe UI", system-ui, sans-serif';
+    ctx.fillText(`TGT ${targetBearingDeg}°`, tx + 8, ty + 3);
 
     // Barrel
     ctx.rotate(rad);
@@ -1007,6 +1034,23 @@
     ctx.roundRect(0, -8, 36, 16, 4);
     ctx.fill();
     ctx.stroke();
+    ctx.restore();
+
+    // Sextant navigation readout pill near bottom-left of chart
+    ctx.save();
+    ctx.fillStyle = 'rgba(4, 16, 38, 0.8)';
+    ctx.strokeStyle = beamOnTarget ? 'rgba(102, 255, 204, 0.65)' : 'rgba(76, 230, 255, 0.45)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(14, WORLD_H - 36, 258, 22, 6);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = beamOnTarget ? '#66ffcc' : '#8ef0ff';
+    ctx.font = '10px "Segoe UI", system-ui, sans-serif';
+    const navStatus = beamOnTarget
+      ? `SEXTANT LOCKED • BRG ${targetBearingDeg}° • ${targetDist}m`
+      : `BRG ${targetBearingDeg}° • Δ${deltaDeg >= 0 ? '+' : ''}${deltaDeg}° • ${targetDist}m`;
+    ctx.fillText(navStatus, 24, WORLD_H - 21);
     ctx.restore();
 
     // Base hub
