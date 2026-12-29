@@ -151,6 +151,66 @@
       currents: [
         { x: 615, y: 150, w: 110, h: 240, ax: 140, ay: -360 }
       ]
+    },
+    {
+      name: 'VII. Shoal Labyrinth',
+      hint: 'Thread through dual shoal reefs and bank off two mirrors to reach the beacon.',
+      launcher: { x: 95, y: 440 },
+      angle: 54,
+      power: 86,
+      target: { x: 875, y: 420 },
+      stars: [
+        { x: 320, y: 195 },
+        { x: 560, y: 295 },
+        { x: 760, y: 215 }
+      ],
+      walls: [
+        { x: 390, y: 250, w: 30, h: 310 },
+        { x: 645, y: 0, w: 30, h: 210 }
+      ],
+      deflectors: [
+        { x: 405, y: 110, len: 120, angleDeg: 22, movable: true },
+        { x: 735, y: 310, len: 115, angleDeg: -30, movable: true }
+      ],
+      currents: [
+        { x: 455, y: 190, w: 140, h: 160, ax: 90, ay: -280 }
+      ],
+      shoals: [
+        { x: 265, y: 490, r: 58, deflectDeg: -10, stabilityHit: 16 },
+        { x: 545, y: 500, r: 64, deflectDeg: 11, stabilityHit: 18 }
+      ]
+    },
+    {
+      name: 'VIII. Twin Horizon',
+      hint: 'Master all three mirrors, opposing wind currents, and underground shoals.',
+      launcher: { x: 90, y: 430 },
+      angle: 58,
+      power: 90,
+      target: { x: 880, y: 145 },
+      stars: [
+        { x: 280, y: 185 },
+        { x: 515, y: 265 },
+        { x: 745, y: 190 }
+      ],
+      walls: [
+        { x: 330, y: 260, w: 28, h: 300 },
+        { x: 560, y: 0, w: 28, h: 220 },
+        { x: 720, y: 290, w: 28, h: 270 }
+      ],
+      deflectors: [
+        { x: 345, y: 115, len: 115, angleDeg: 16, movable: true },
+        { x: 565, y: 380, len: 120, angleDeg: -24, movable: true },
+        { x: 805, y: 290, len: 105, angleDeg: -42, movable: true }
+      ],
+      currents: [
+        { x: 400, y: 150, w: 120, h: 190, ax: 120, ay: -300 },
+        { x: 610, y: 130, w: 95, h: 210, ax: -80, ay: -340 }
+      ],
+      shoals: [
+        { x: 230, y: 500, r: 54, deflectDeg: -12, stabilityHit: 16 },
+        { x: 470, y: 505, r: 60, deflectDeg: 10, stabilityHit: 18 },
+        { x: 825, y: 495, r: 58, deflectDeg: -11, stabilityHit: 18 }
+      ]
     }
   ];
 
