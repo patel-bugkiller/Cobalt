@@ -468,3 +468,30 @@ html, body {
 .secondary-btn:hover {
   border-color: var(--cyan);
 }
+
+/* Responsive layout */
+@media (max-width: 900px) {
+  .hud-bar {
+    flex-wrap: wrap;
+    padding: 8px 10px;
+    gap: 8px;
+  }
+  .hud-objective {
+    display: none;
+  }
+  .level-select-grid {
+    grid-template-columns: 1fr;
+  }
+  .stats-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .modal-card {
+    padding: 18px;
+  }
+  .modal-card h1 {
+    font-size: 24px;
+  }
+  .controls-hint {
+    display: none;
+  }
+}
