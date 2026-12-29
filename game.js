@@ -243,6 +243,8 @@
   let powerPct = 72;
   let state = 'aiming'; // 'aiming' | 'flying' | 'won'
   let dragMode = null; // null | 'aim' | { type: 'deflector', index }
+  let hoveredMirrorIdx = -1;
+  let selectedMirrorIdx = -1;
   let scale = 1;
   let offsetX = 0;
   let offsetY = 0;
@@ -786,19 +788,35 @@
     }
 
     // Optical cobalt mirrors (deflectors)
-    for (const d of deflectors) {
+    for (let i = 0; i < deflectors.length; i++) {
+      const d = deflectors[i];
       const { ax, ay, bx, by } = getDeflectorEndpoints(d);
+      const isHovered = i === hoveredMirrorIdx;
+      const isSelected = i === selectedMirrorIdx;
       ctx.lineCap = 'round';
+
+      // Interactive rotation ring when hovered or selected
+      if (isHovered || isSelected) {
+        ctx.save();
+        ctx.strokeStyle = isSelected ? 'rgba(245, 212, 138, 0.45)' : 'rgba(76, 230, 255, 0.35)';
+        ctx.lineWidth = 1.25;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.arc(d.x, d.y, d.len / 2 + 10, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
       // Outer cyan aura
-      ctx.strokeStyle = 'rgba(76, 230, 255, 0.24)';
-      ctx.lineWidth = 22;
+      ctx.strokeStyle = isSelected ? 'rgba(245, 212, 138, 0.32)' : isHovered ? 'rgba(76, 230, 255, 0.4)' : 'rgba(76, 230, 255, 0.24)';
+      ctx.lineWidth = isHovered || isSelected ? 26 : 22;
       ctx.beginPath();
       ctx.moveTo(ax, ay);
       ctx.lineTo(bx, by);
       ctx.stroke();
 
       // Cobalt housing
-      ctx.strokeStyle = '#1b4f9c';
+      ctx.strokeStyle = isSelected ? '#2864b8' : '#1b4f9c';
       ctx.lineWidth = 10;
       ctx.beginPath();
       ctx.moveTo(ax, ay);
@@ -806,7 +824,7 @@
       ctx.stroke();
 
       // Reflective glass core
-      ctx.strokeStyle = '#8ef0ff';
+      ctx.strokeStyle = isSelected ? '#fff3c4' : '#8ef0ff';
       ctx.lineWidth = 3.5;
       ctx.beginPath();
       ctx.moveTo(ax, ay);
@@ -815,11 +833,11 @@
 
       // Handles
       ctx.fillStyle = '#041026';
-      ctx.strokeStyle = '#4ce6ff';
+      ctx.strokeStyle = isSelected ? '#f5d48a' : '#4ce6ff';
       ctx.lineWidth = 2.5;
       for (const [hx, hy] of [[ax, ay], [bx, by]]) {
         ctx.beginPath();
-        ctx.arc(hx, hy, 7, 0, Math.PI * 2);
+        ctx.arc(hx, hy, isHovered || isSelected ? 8 : 7, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
       }
@@ -828,6 +846,23 @@
       ctx.beginPath();
       ctx.arc(d.x, d.y, 4, 0, Math.PI * 2);
       ctx.fill();
+
+      // Angle badge for hovered/selected mirror
+      if (isHovered || isSelected) {
+        const displayAngle = ((Math.round(d.angleDeg) % 360) + 360) % 360;
+        ctx.fillStyle = 'rgba(4, 16, 38, 0.85)';
+        ctx.strokeStyle = isSelected ? 'rgba(245, 212, 138, 0.65)' : 'rgba(76, 230, 255, 0.55)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.roundRect(d.x - 22, d.y - 30, 44, 18, 4);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = isSelected ? '#f5d48a' : '#8ef0ff';
+        ctx.font = '10px "Segoe UI", system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(`${displayAngle}°`, d.x, d.y - 17);
+        ctx.textAlign = 'left';
+      }
     }
 
     // Collectible stars
@@ -1038,23 +1073,34 @@
     requestAnimationFrame(loop);
   }
 
-  // Pointer interactions (rotate deflectors OR aim sextant)
-  canvas.addEventListener('pointerdown', (e) => {
-    const pt = screenToWorld(e.clientX, e.clientY);
-
-    // Check deflector handles first
+  function findMirrorAtPoint(pt) {
     for (let i = 0; i < deflectors.length; i++) {
       const d = deflectors[i];
       if (!d.movable) continue;
       const { ax, ay, bx, by } = getDeflectorEndpoints(d);
-      if (Math.hypot(pt.x - ax, pt.y - ay) < 20 || Math.hypot(pt.x - bx, pt.y - by) < 20) {
-        dragMode = { type: 'deflector', index: i };
-        canvas.setPointerCapture(e.pointerId);
-        return;
+      const cp = closestPointOnSegment(pt.x, pt.y, ax, ay, bx, by);
+      if (Math.hypot(pt.x - cp.x, pt.y - cp.y) < 18) {
+        return i;
       }
     }
+    return -1;
+  }
 
-    // Otherwise aim sextant
+  // Pointer interactions (rotate mirrors OR aim sextant)
+  canvas.addEventListener('pointerdown', (e) => {
+    const pt = screenToWorld(e.clientX, e.clientY);
+
+    // Check any point along movable mirrors
+    const mIdx = findMirrorAtPoint(pt);
+    if (mIdx !== -1) {
+      selectedMirrorIdx = mIdx;
+      dragMode = { type: 'deflector', index: mIdx };
+      canvas.setPointerCapture(e.pointerId);
+      return;
+    }
+
+    // Otherwise clear mirror selection and aim sextant
+    selectedMirrorIdx = -1;
     if (state === 'aiming' || state === 'flying') {
       dragMode = { type: 'aim' };
       canvas.setPointerCapture(e.pointerId);
@@ -1063,11 +1109,17 @@
   });
 
   canvas.addEventListener('pointermove', (e) => {
-    if (!dragMode) return;
     const pt = screenToWorld(e.clientX, e.clientY);
+    if (!dragMode) {
+      hoveredMirrorIdx = findMirrorAtPoint(pt);
+      canvas.style.cursor = hoveredMirrorIdx !== -1 ? 'grab' : 'crosshair';
+      return;
+    }
     if (dragMode.type === 'deflector') {
       const d = deflectors[dragMode.index];
       d.angleDeg = (Math.atan2(pt.y - d.y, pt.x - d.x) * 180) / Math.PI;
+      canvas.style.cursor = 'grabbing';
+      updateStabilityMeters();
     } else if (dragMode.type === 'aim') {
       updateAimFromPoint(pt);
     }
@@ -1075,7 +1127,18 @@
 
   canvas.addEventListener('pointerup', () => {
     dragMode = null;
+    canvas.style.cursor = hoveredMirrorIdx !== -1 ? 'grab' : 'crosshair';
   });
+
+  canvas.addEventListener('wheel', (e) => {
+    const idx = hoveredMirrorIdx !== -1 ? hoveredMirrorIdx : selectedMirrorIdx;
+    if (idx === -1 || !deflectors[idx] || !deflectors[idx].movable) return;
+    e.preventDefault();
+    const step = e.deltaY > 0 ? 2 : -2;
+    deflectors[idx].angleDeg += step;
+    selectedMirrorIdx = idx;
+    updateStabilityMeters();
+  }, { passive: false });
 
   function updateAimFromPoint(pt) {
     const l = level.launcher;
@@ -1147,6 +1210,12 @@
       else launchOrb();
     } else if (e.key.toLowerCase() === 'r') {
       loadLevel(currentLevelIdx, false);
+    } else if ((e.key.toLowerCase() === 'q' || e.key === '[') && selectedMirrorIdx !== -1) {
+      deflectors[selectedMirrorIdx].angleDeg -= 2;
+      updateStabilityMeters();
+    } else if ((e.key.toLowerCase() === 'e' || e.key === ']') && selectedMirrorIdx !== -1) {
+      deflectors[selectedMirrorIdx].angleDeg += 2;
+      updateStabilityMeters();
     }
   });
 
