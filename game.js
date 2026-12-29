@@ -1100,24 +1100,45 @@
       ctx.save();
       ctx.lineCap = 'round';
       for (const seg of segments) {
-        ctx.strokeStyle = beamOnTarget ? 'rgba(102, 255, 204, 0.22)' : 'rgba(76, 230, 255, 0.16)';
-        ctx.lineWidth = beamOnTarget ? 9 : 7;
+        // Wide laser halo
+        ctx.strokeStyle = beamOnTarget ? 'rgba(102, 255, 204, 0.14)' : 'rgba(56, 152, 255, 0.14)';
+        ctx.lineWidth = beamOnTarget ? 14 : 11;
         ctx.beginPath();
         ctx.moveTo(seg.x1, seg.y1);
         ctx.lineTo(seg.x2, seg.y2);
         ctx.stroke();
 
-        ctx.strokeStyle = beamOnTarget ? 'rgba(150, 255, 224, 0.85)' : 'rgba(142, 240, 255, 0.55)';
-        ctx.lineWidth = beamOnTarget ? 2.2 : 1.6;
+        // Mid glow
+        ctx.strokeStyle = beamOnTarget ? 'rgba(102, 255, 204, 0.34)' : 'rgba(76, 230, 255, 0.28)';
+        ctx.lineWidth = beamOnTarget ? 6 : 5;
         ctx.beginPath();
         ctx.moveTo(seg.x1, seg.y1);
         ctx.lineTo(seg.x2, seg.y2);
         ctx.stroke();
+
+        // Animated flowing energy pulses along laser
+        ctx.strokeStyle = beamOnTarget ? 'rgba(220, 255, 242, 0.95)' : 'rgba(210, 248, 255, 0.85)';
+        ctx.lineWidth = beamOnTarget ? 2.2 : 1.6;
+        ctx.setLineDash([12, 10]);
+        ctx.lineDashOffset = -timeSec * 85;
+        ctx.beginPath();
+        ctx.moveTo(seg.x1, seg.y1);
+        ctx.lineTo(seg.x2, seg.y2);
+        ctx.stroke();
+        ctx.setLineDash([]);
       }
 
-      // Draw surface normal vector and incident angle readout at each mirror bounce
+      // Draw surface normal vector, animated reflection pulse & incident angle readout
       ctx.font = '10px "Segoe UI", system-ui, sans-serif';
-      for (const h of hits) {
+      for (let i = 0; i < hits.length; i++) {
+        const h = hits[i];
+        const ringPhase = (timeSec * 1.8 + i * 0.35) % 1;
+        ctx.strokeStyle = `rgba(142, 240, 255, ${(1 - ringPhase) * 0.65})`;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(h.x, h.y, 4 + ringPhase * 18, 0, Math.PI * 2);
+        ctx.stroke();
+
         ctx.strokeStyle = 'rgba(245, 212, 138, 0.65)';
         ctx.lineWidth = 1.2;
         ctx.setLineDash([4, 3]);
@@ -1127,10 +1148,11 @@
         ctx.stroke();
         ctx.setLineDash([]);
 
-        ctx.fillStyle = '#f5d48a';
+        ctx.fillStyle = '#e8fbff';
         ctx.beginPath();
-        ctx.arc(h.x, h.y, 3, 0, Math.PI * 2);
+        ctx.arc(h.x, h.y, 3.5, 0, Math.PI * 2);
         ctx.fill();
+        ctx.fillStyle = '#f5d48a';
         ctx.fillText(`θi ${Math.round(h.incidentDeg)}°`, h.x + h.nx * 40 - 16, h.y + h.ny * 40 + 3);
       }
       ctx.restore();
@@ -1238,18 +1260,27 @@
       ctx.textAlign = 'left';
     }
 
-    // Orb trail
+    // Visual glowing orb beam trail (outer bloom + inner filament)
     if (trail.length > 1) {
+      ctx.save();
+      ctx.lineCap = 'round';
       for (let i = 1; i < trail.length; i++) {
         const a = i / trail.length;
-        ctx.strokeStyle = `rgba(102, 217, 255, ${a * 0.55})`;
-        ctx.lineWidth = a * 6;
-        ctx.lineCap = 'round';
+        ctx.strokeStyle = `rgba(56, 180, 255, ${a * 0.34})`;
+        ctx.lineWidth = a * 13;
+        ctx.beginPath();
+        ctx.moveTo(trail[i - 1].x, trail[i - 1].y);
+        ctx.lineTo(trail[i].x, trail[i].y);
+        ctx.stroke();
+
+        ctx.strokeStyle = `rgba(210, 250, 255, ${a * 0.78})`;
+        ctx.lineWidth = a * 3.5;
         ctx.beginPath();
         ctx.moveTo(trail[i - 1].x, trail[i - 1].y);
         ctx.lineTo(trail[i].x, trail[i].y);
         ctx.stroke();
       }
+      ctx.restore();
     }
 
     // Active orb
