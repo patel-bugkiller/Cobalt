@@ -162,6 +162,11 @@
   const meterMirrorFill = document.getElementById('meter-mirror-fill');
   const meterCoreVal = document.getElementById('meter-core-val');
   const meterCoreFill = document.getElementById('meter-core-fill');
+  const chuteAVal = document.getElementById('chute-a-val');
+  const chuteBVal = document.getElementById('chute-b-val');
+  const chuteAFill = document.getElementById('chute-a-fill');
+  const chuteBFill = document.getElementById('chute-b-fill');
+  const chuteBalanceStatus = document.getElementById('chute-balance-status');
   const btnLaunch = document.getElementById('btn-launch');
   const btnLock = document.getElementById('btn-lock');
   const btnReset = document.getElementById('btn-reset');
@@ -337,6 +342,23 @@
     if (meterCoreVal && meterCoreFill) {
       meterCoreVal.textContent = `${corePct}%`;
       meterCoreFill.style.width = `${corePct}%`;
+    }
+
+    // Real-time Chute A / B resource balance (always sums to 100%)
+    const mirrorBias = deflectors.reduce((acc, d) => acc + Math.sin((d.angleDeg * Math.PI) / 180) * 6, 0);
+    const angleBias = (angleDeg - 36) * 0.35;
+    const rawA = 50 + angleBias + mirrorBias;
+    const chuteA = Math.round(Math.max(15, Math.min(85, rawA)));
+    const chuteB = 100 - chuteA;
+    if (chuteAVal && chuteBVal && chuteAFill && chuteBFill) {
+      chuteAVal.textContent = `${chuteA}%`;
+      chuteBVal.textContent = `${chuteB}%`;
+      chuteAFill.style.width = `${chuteA}%`;
+      chuteBFill.style.width = `${chuteB}%`;
+    }
+    if (chuteBalanceStatus) {
+      const diff = Math.abs(chuteA - chuteB);
+      chuteBalanceStatus.textContent = diff <= 10 ? 'EVEN' : chuteA > chuteB ? 'A-HEAVY' : 'B-HEAVY';
     }
   }
 
