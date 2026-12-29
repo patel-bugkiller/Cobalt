@@ -570,6 +570,21 @@
     return null;
   }
 
+  function intersectRayCircle(ox, oy, dx, dy, cx, cy, r) {
+    const fx = ox - cx;
+    const fy = oy - cy;
+    const b = 2 * (fx * dx + fy * dy);
+    const c = fx * fx + fy * fy - r * r;
+    let disc = b * b - 4 * c;
+    if (disc < 0) return null;
+    disc = Math.sqrt(disc);
+    const t = (-b - disc) / 2;
+    if (t > 1e-3) {
+      return { t, x: ox + dx * t, y: oy + dy * t };
+    }
+    return null;
+  }
+
   function traceLightBeam(maxBounces = 6) {
     const rad = (-angleDeg * Math.PI) / 180;
     let ox = level.launcher.x + Math.cos(rad) * 34;
@@ -578,6 +593,8 @@
     let dy = Math.sin(rad);
     const segments = [];
     const hits = [];
+    const impacts = [];
+    let targetHit = false;
 
     for (let b = 0; b <= maxBounces; b++) {
       let closest = null;
@@ -595,7 +612,15 @@
         }
       }
 
-      // Wall intersections (as 4 edges)
+      // Output target beacon intersection
+      const tHit = intersectRayCircle(ox, oy, dx, dy, level.target.x, level.target.y, TARGET_RADIUS);
+      if (tHit && (!closest || tHit.t < closest.t)) {
+        closest = tHit;
+        hitType = 'target';
+        hitMirror = null;
+      }
+
+      // Wall/obstacle intersections (as 4 edges)
       for (const w of level.walls) {
         const edges = [
           [w.x, w.y, w.x + w.w, w.y],
@@ -644,12 +669,19 @@
         oy = closest.y + ny * 0.5;
         dx = rx;
         dy = ry;
+      } else if (hitType === 'target') {
+        targetHit = true;
+        impacts.push({ x: closest.x, y: closest.y, type: 'target' });
+        break;
+      } else if (hitType === 'wall') {
+        impacts.push({ x: closest.x, y: closest.y, type: 'wall' });
+        break;
       } else {
         break;
       }
     }
 
-    return { segments, hits };
+    return { segments, hits, impacts, targetHit };
   }
 
   function resolveOrbDeflector(o, d) {
@@ -1129,15 +1161,8 @@
     ctx.restore();
 
     // Real-time reflected light beam with surface normals & incident angles
-    const { segments, hits } = traceLightBeam(6);
-    let beamOnTarget = false;
-    let minBeamDist = Infinity;
-    for (const seg of segments) {
-      const cp = closestPointOnSegment(level.target.x, level.target.y, seg.x1, seg.y1, seg.x2, seg.y2);
-      const d = Math.hypot(level.target.x - cp.x, level.target.y - cp.y);
-      if (d < minBeamDist) minBeamDist = d;
-      if (d <= TARGET_RADIUS) beamOnTarget = true;
-    }
+    const { segments, hits, impacts, targetHit } = traceLightBeam(6);
+    const beamOnTarget = targetHit;
 
     if (segments.length > 0) {
       ctx.save();
@@ -1197,6 +1222,14 @@
         ctx.fill();
         ctx.fillStyle = '#f5d48a';
         ctx.fillText(`θi ${Math.round(h.incidentDeg)}°`, h.x + h.nx * 40 - 16, h.y + h.ny * 40 + 3);
+      }
+
+      // Beam collision markers on obstacles and output target
+      for (const imp of impacts) {
+        ctx.fillStyle = imp.type === 'target' ? '#66ffcc' : '#ff9c6b';
+        ctx.beginPath();
+        ctx.arc(imp.x, imp.y, imp.type === 'target' ? 6 : 4, 0, Math.PI * 2);
+        ctx.fill();
       }
       ctx.restore();
     }
