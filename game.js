@@ -29,7 +29,10 @@
         { x: 470, y: 380, w: 40, h: 180 }
       ],
       deflectors: [],
-      currents: []
+      currents: [],
+      shoals: [
+        { x: 380, y: 495, r: 58, deflectDeg: -9, stabilityHit: 12 }
+      ]
     },
     {
       name: 'II. Brass Deflector',
@@ -49,7 +52,11 @@
       deflectors: [
         { x: 515, y: 145, len: 130, angleDeg: 18, movable: true }
       ],
-      currents: []
+      currents: [],
+      shoals: [
+        { x: 320, y: 490, r: 54, deflectDeg: 8, stabilityHit: 10 },
+        { x: 675, y: 500, r: 62, deflectDeg: -10, stabilityHit: 14 }
+      ]
     },
     {
       name: 'III. Double Meridian',
@@ -71,7 +78,10 @@
         { x: 320, y: 135, len: 120, angleDeg: -10, movable: true },
         { x: 530, y: 410, len: 130, angleDeg: -22, movable: true }
       ],
-      currents: []
+      currents: [],
+      shoals: [
+        { x: 520, y: 515, r: 65, deflectDeg: -12, stabilityHit: 16 }
+      ]
     },
     {
       name: 'IV. Trade Winds',
@@ -252,6 +262,7 @@
   let hoveredMirrorIdx = -1;
   let selectedMirrorIdx = -1;
   let beamLocked = false;
+  let shoalStabilityPenalty = 0;
   let scale = 1;
   let offsetX = 0;
   let offsetY = 0;
@@ -327,9 +338,9 @@
   }
 
   function updateStabilityMeters() {
-    const beamPct = Math.round(Math.max(48, Math.min(100, 100 - Math.abs(powerPct - 70) * 0.45 - (state === 'flying' ? 6 : 0))));
+    const beamPct = Math.round(Math.max(30, Math.min(100, 100 - Math.abs(powerPct - 70) * 0.45 - (state === 'flying' ? 6 : 0) - shoalStabilityPenalty)));
     const mirrorPct = deflectors.length === 0 ? 100 : Math.round(Math.max(60, 100 - (orb ? orb.bounces * 4 : 0)));
-    const corePct = Math.round(Math.max(72, Math.min(100, 99 - Math.abs(angleDeg - 36) * 0.2)));
+    const corePct = Math.round(Math.max(40, Math.min(100, 99 - Math.abs(angleDeg - 36) * 0.2 - shoalStabilityPenalty * 0.8)));
 
     if (meterBeamVal && meterBeamFill) {
       meterBeamVal.textContent = `${beamPct}%`;
@@ -623,6 +634,23 @@
         }
       }
 
+      // Apply underground shoal disturbance
+      let inShoal = false;
+      for (const sh of (level.shoals || [])) {
+        if (Math.hypot(orb.x - sh.x, orb.y - sh.y) <= sh.r) {
+          inShoal = true;
+          const drad = (sh.deflectDeg * Math.PI) / 180;
+          const speed = Math.hypot(orb.vx, orb.vy);
+          const curA = Math.atan2(orb.vy, orb.vx) + drad * sdt * 2.5;
+          orb.vx = Math.cos(curA) * speed;
+          orb.vy = Math.sin(curA) * speed;
+          shoalStabilityPenalty = Math.min(35, sh.stabilityHit);
+        }
+      }
+      if (!inShoal && shoalStabilityPenalty > 0) {
+        shoalStabilityPenalty = Math.max(0, shoalStabilityPenalty - 18 * sdt);
+      }
+
       orb.vx += ax * sdt;
       orb.vy += ay * sdt;
       orb.x += orb.vx * sdt;
@@ -797,6 +825,36 @@
           ctx.stroke();
         }
       }
+    }
+
+    // Underground shoal obstacles (refract beam & lower stability)
+    for (const sh of (level.shoals || [])) {
+      const pulse = 1 + Math.sin(timeSec * 2.2 + sh.x * 0.03) * 0.05;
+      ctx.save();
+      ctx.translate(sh.x, sh.y);
+      const sGrad = ctx.createRadialGradient(0, 0, sh.r * 0.15, 0, 0, sh.r);
+      sGrad.addColorStop(0, 'rgba(224, 140, 62, 0.28)');
+      sGrad.addColorStop(0.65, 'rgba(130, 72, 28, 0.18)');
+      sGrad.addColorStop(1, 'rgba(130, 72, 28, 0)');
+      ctx.fillStyle = sGrad;
+      ctx.beginPath();
+      ctx.arc(0, 0, sh.r * pulse, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = 'rgba(245, 178, 92, 0.45)';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([5, 5]);
+      ctx.beginPath();
+      ctx.arc(0, 0, sh.r * 0.82, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.fillStyle = 'rgba(245, 198, 128, 0.78)';
+      ctx.font = 'bold 9px "Segoe UI", system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('SHOAL', 0, 4);
+      ctx.textAlign = 'left';
+      ctx.restore();
     }
 
     // Walls (iron bulkheads)
