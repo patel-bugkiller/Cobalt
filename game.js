@@ -241,6 +241,9 @@
   const btnLock = document.getElementById('btn-lock');
   const btnReset = document.getElementById('btn-reset');
   const btnLevels = document.getElementById('btn-levels');
+  const btnChallenge = document.getElementById('btn-challenge');
+  const timerPill = document.getElementById('timer-pill');
+  const timerCounterEl = document.getElementById('timer-counter');
   const btnTutorial = document.getElementById('btn-tutorial');
   const btnMute = document.getElementById('btn-mute');
   const tutorialModal = document.getElementById('tutorial-modal');
@@ -391,6 +394,9 @@
   let movementStabilityPenalty = 0;
   let nextTremorIn = 18;
   let tremorRemaining = 0;
+  let challengeMode = false;
+  let challengeTimeLeft = 60;
+  const CHALLENGE_MAX_SHOTS = 3;
   let scale = 1;
   let offsetX = 0;
   let offsetY = 0;
@@ -445,6 +451,8 @@
     particles = [];
     shots = 0;
     state = 'aiming';
+    challengeTimeLeft = 60;
+    if (timerCounterEl) timerCounterEl.textContent = `${Math.ceil(challengeTimeLeft)}s`;
 
     angleSlider.value = angleDeg;
     powerSlider.value = powerPct;
@@ -459,7 +467,7 @@
   }
 
   function updateHUD() {
-    shotCounterEl.textContent = `${shots}`;
+    shotCounterEl.textContent = challengeMode ? `${shots} / ${CHALLENGE_MAX_SHOTS}` : `${shots}`;
     const collected = stars.filter(s => s.collected).length;
     starCounterEl.textContent = `${collected} / ${stars.length}`;
     updateStabilityMeters();
@@ -529,6 +537,11 @@
 
   function launchOrb() {
     if (state === 'won') return;
+    if (challengeMode && shots >= CHALLENGE_MAX_SHOTS) {
+      playWarningAlert();
+      loadLevel(currentLevelIdx, false);
+      return;
+    }
     const rad = (-angleDeg * Math.PI) / 180;
     const speed = MIN_SPEED + (powerPct / 100) * (MAX_SPEED - MIN_SPEED);
     const lx = level.launcher.x + Math.cos(rad) * 34;
@@ -799,6 +812,19 @@
       meterDirty = true;
     }
     if (meterDirty) updateStabilityMeters();
+
+    // Timed Challenge Mode countdown
+    if (challengeMode && state !== 'won') {
+      challengeTimeLeft = Math.max(0, challengeTimeLeft - dt);
+      if (timerCounterEl) {
+        timerCounterEl.textContent = `${Math.ceil(challengeTimeLeft)}s`;
+      }
+      if (challengeTimeLeft <= 0) {
+        playWarningAlert();
+        loadLevel(currentLevelIdx, false);
+        return;
+      }
+    }
 
     // Timed magnetic tremors that disturb mirror alignment
     if (state !== 'won' && deflectors.length > 0) {
@@ -1583,6 +1609,15 @@
   }
 
   btnLaunch.addEventListener('click', launchOrb);
+  if (btnChallenge) {
+    btnChallenge.addEventListener('click', () => {
+      challengeMode = !challengeMode;
+      btnChallenge.classList.toggle('locked', challengeMode);
+      btnChallenge.textContent = challengeMode ? 'Challenge ON' : 'Challenge';
+      if (timerPill) timerPill.classList.toggle('hidden', !challengeMode);
+      loadLevel(currentLevelIdx, false);
+    });
+  }
   if (btnLock) btnLock.addEventListener('click', toggleBeamLock);
   btnReset.addEventListener('click', () => loadLevel(currentLevelIdx, false));
   btnReplay.addEventListener('click', () => loadLevel(currentLevelIdx, true));
