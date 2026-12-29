@@ -241,7 +241,16 @@
   const btnLock = document.getElementById('btn-lock');
   const btnReset = document.getElementById('btn-reset');
   const btnLevels = document.getElementById('btn-levels');
+  const btnTutorial = document.getElementById('btn-tutorial');
   const btnMute = document.getElementById('btn-mute');
+  const tutorialModal = document.getElementById('tutorial-modal');
+  const btnCloseTutorial = document.getElementById('btn-close-tutorial');
+  const tutBadge = document.getElementById('tutorial-step-badge');
+  const tutHeading = document.getElementById('tutorial-step-heading');
+  const tutBody = document.getElementById('tutorial-step-body');
+  const tutDots = document.getElementById('tutorial-dots');
+  const btnTutPrev = document.getElementById('btn-tut-prev');
+  const btnTutNext = document.getElementById('btn-tut-next');
   const levelsModal = document.getElementById('levels-modal');
   const btnCloseLevels = document.getElementById('btn-close-levels');
   const levelGrid = document.getElementById('level-grid');
@@ -1612,6 +1621,71 @@
   });
 
   btnCloseLevels.addEventListener('click', () => levelsModal.classList.add('hidden'));
+
+  // Interactive tutorial steps
+  const TUTORIAL_STEPS = [
+    {
+      title: 'Beam Reflection & Normals',
+      body: 'Cobalt Sextant traces realistic specular reflections off every optical mirror using the surface normal (dashed gold line). The live θi readout shows the exact incident angle at each bounce.'
+    },
+    {
+      title: 'Mirror Selection & Rotation',
+      body: 'Click and drag anywhere along a mirror to rotate it, or use the mouse wheel. Press Tab or 1–9 to select mirrors, and ArrowLeft/ArrowRight or Q/E to rotate (hold Shift for fine 0.5° steps). A ✓ marks exact 15° alignments.'
+    },
+    {
+      title: 'Sextant Bearing & Beam Lock',
+      body: 'Drag anywhere on the chart or use the sliders to aim your beam toward the target bearing (TGT). Press L or click Lock Beam to freeze the launcher while you fine-tune mirrors. Press Space to launch.'
+    },
+    {
+      title: 'Hazards, Tremors & Stability',
+      body: 'Underground shoals bend your orb and lower stability. Timed magnetic tremors briefly shake mirrors. Keep an eye on the Beam, Mirrors, and Core stability meters and Chute A / B resource balance.'
+    }
+  ];
+  let tutIdx = 0;
+
+  function renderTutorialStep() {
+    const step = TUTORIAL_STEPS[tutIdx];
+    tutBadge.textContent = `Step ${tutIdx + 1} of ${TUTORIAL_STEPS.length}`;
+    tutHeading.textContent = step.title;
+    tutBody.textContent = step.body;
+    tutDots.innerHTML = '';
+    TUTORIAL_STEPS.forEach((_, i) => {
+      const dot = document.createElement('span');
+      dot.className = `tutorial-dot${i === tutIdx ? ' active' : ''}`;
+      tutDots.appendChild(dot);
+    });
+    btnTutPrev.disabled = tutIdx === 0;
+    btnTutNext.textContent = tutIdx === TUTORIAL_STEPS.length - 1 ? 'Got It' : 'Next';
+  }
+
+  if (btnTutorial) {
+    btnTutorial.addEventListener('click', () => {
+      tutIdx = 0;
+      renderTutorialStep();
+      tutorialModal.classList.remove('hidden');
+    });
+  }
+  if (btnCloseTutorial) {
+    btnCloseTutorial.addEventListener('click', () => tutorialModal.classList.add('hidden'));
+  }
+  if (btnTutPrev) {
+    btnTutPrev.addEventListener('click', () => {
+      if (tutIdx > 0) {
+        tutIdx--;
+        renderTutorialStep();
+      }
+    });
+  }
+  if (btnTutNext) {
+    btnTutNext.addEventListener('click', () => {
+      if (tutIdx < TUTORIAL_STEPS.length - 1) {
+        tutIdx++;
+        renderTutorialStep();
+      } else {
+        tutorialModal.classList.add('hidden');
+      }
+    });
+  }
 
   window.addEventListener('keydown', (e) => {
     const step = e.shiftKey ? 0.5 : 2;

@@ -34,6 +34,7 @@
 
       <div class="hud-actions">
         <button id="btn-mute" class="btn btn-icon" title="Toggle Sound" aria-label="Toggle Sound">🔊</button>
+        <button id="btn-tutorial" class="btn">Guide</button>
         <button id="btn-levels" class="btn">Charts</button>
         <button id="btn-reset" class="btn">Reset</button>
       </div>
@@ -78,6 +79,24 @@
 
       <div id="hint-banner" class="hint-banner">
         Drag the sextant arc to aim &amp; set power. Drag brass deflectors to rotate them. Click <strong>Launch</strong> or press <strong>Space</strong>.
+      </div>
+
+      <!-- Interactive Tutorial Overlay -->
+      <div id="tutorial-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="tutorial-title">
+        <div class="modal-card tutorial-card">
+          <div class="modal-header">
+            <h2 id="tutorial-title">Interactive Guide</h2>
+            <button id="btn-close-tutorial" class="btn btn-icon" aria-label="Close">✕</button>
+          </div>
+          <div id="tutorial-step-badge" class="tutorial-badge">Step 1 of 4</div>
+          <h3 id="tutorial-step-heading" class="tutorial-heading">Beam Reflection</h3>
+          <p id="tutorial-step-body" class="tutorial-body"></p>
+          <div class="tutorial-dots" id="tutorial-dots"></div>
+          <div class="modal-actions">
+            <button id="btn-tut-prev" class="btn">Back</button>
+            <button id="btn-tut-next" class="btn btn-primary">Next</button>
+          </div>
+        </div>
       </div>
 
       <!-- Level Select Overlay -->
