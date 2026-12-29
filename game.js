@@ -325,6 +325,8 @@
   let shoalStabilityPenalty = 0;
   let hazardStabilityPenalty = 0;
   let movementStabilityPenalty = 0;
+  let nextTremorIn = 18;
+  let tremorRemaining = 0;
   let scale = 1;
   let offsetX = 0;
   let offsetY = 0;
@@ -702,6 +704,25 @@
     }
     if (meterDirty) updateStabilityMeters();
 
+    // Timed magnetic tremors that disturb mirror alignment
+    if (state !== 'won' && deflectors.length > 0) {
+      if (tremorRemaining > 0) {
+        tremorRemaining = Math.max(0, tremorRemaining - dt);
+        for (const d of deflectors) {
+          if (d.movable) d.angleDeg += (Math.random() - 0.5) * 1.1;
+        }
+        hazardStabilityPenalty = Math.min(30, hazardStabilityPenalty + 6 * dt);
+        updateStabilityMeters();
+      } else {
+        nextTremorIn -= dt;
+        if (nextTremorIn <= 0) {
+          tremorRemaining = 1.4;
+          nextTremorIn = 18;
+          playBounce(0.35);
+        }
+      }
+    }
+
     if (state !== 'flying' || !orb) return;
 
     const subSteps = 4;
@@ -843,7 +864,9 @@
     ctx.clearRect(0, 0, w, h);
 
     ctx.save();
-    ctx.translate(offsetX, offsetY);
+    const shakeX = tremorRemaining > 0 ? (Math.random() - 0.5) * 6 : 0;
+    const shakeY = tremorRemaining > 0 ? (Math.random() - 0.5) * 6 : 0;
+    ctx.translate(offsetX + shakeX, offsetY + shakeY);
     ctx.scale(scale, scale);
 
     // Chart background frame
@@ -1326,9 +1349,19 @@
     ctx.globalAlpha = 1;
 
     // Border frame
-    ctx.strokeStyle = 'rgba(224, 179, 94, 0.35)';
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = tremorRemaining > 0 ? 'rgba(255, 107, 107, 0.8)' : 'rgba(224, 179, 94, 0.35)';
+    ctx.lineWidth = tremorRemaining > 0 ? 3.5 : 2;
     ctx.strokeRect(1, 1, WORLD_W - 2, WORLD_H - 2);
+
+    if (tremorRemaining > 0) {
+      ctx.fillStyle = 'rgba(220, 38, 38, 0.22)';
+      ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+      ctx.fillStyle = '#ff9c9c';
+      ctx.font = 'bold 12px "Segoe UI", system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('⚠ MAGNETIC TREMOR — MIRRORS DISTURBED', WORLD_W / 2, 28);
+      ctx.textAlign = 'left';
+    }
 
     ctx.restore();
   }
