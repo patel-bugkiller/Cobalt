@@ -254,6 +254,9 @@
   // Audio synthesizer (Web Audio API)
   let audioCtx = null;
   let muted = false;
+  let musicGain = null;
+  let musicStarted = false;
+  let lastMirrorTickMs = 0;
 
   function ensureAudio() {
     if (!audioCtx) {
@@ -263,6 +266,32 @@
     if (audioCtx && audioCtx.state === 'suspended') {
       audioCtx.resume().catch(() => {});
     }
+    if (audioCtx && !musicStarted) {
+      startBackgroundMusic();
+    }
+  }
+
+  function startBackgroundMusic() {
+    if (!audioCtx || musicStarted) return;
+    musicStarted = true;
+    const filter = audioCtx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = 340;
+
+    musicGain = audioCtx.createGain();
+    musicGain.gain.value = muted ? 0 : 0.025;
+
+    // Gentle cobalt ambient chord (A2 + E3 + C4)
+    [110, 164.81, 261.63].forEach((freq, i) => {
+      const osc = audioCtx.createOscillator();
+      osc.type = i === 0 ? 'sine' : 'triangle';
+      osc.frequency.value = freq;
+      osc.connect(filter);
+      osc.start();
+    });
+
+    filter.connect(musicGain);
+    musicGain.connect(audioCtx.destination);
   }
 
   function playTone(freq, dur = 0.14, type = 'triangle', gainPeak = 0.12) {
@@ -284,8 +313,34 @@
   }
 
   function playLaunch() {
-    playTone(190, 0.18, 'sine', 0.14);
-    setTimeout(() => playTone(320, 0.12, 'triangle', 0.08), 40);
+    // Laser sweep sound
+    if (muted) return;
+    ensureAudio();
+    if (!audioCtx) return;
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(680, now);
+    osc.frequency.exponentialRampToValueAtTime(160, now + 0.24);
+    gain.gain.setValueAtTime(0.09, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start(now);
+    osc.stop(now + 0.28);
+  }
+
+  function playMirrorTick() {
+    const nowMs = performance.now();
+    if (nowMs - lastMirrorTickMs < 65) return;
+    lastMirrorTickMs = nowMs;
+    playTone(920, 0.035, 'triangle', 0.045);
+  }
+
+  function playWarningAlert() {
+    playTone(440, 0.14, 'square', 0.055);
+    setTimeout(() => playTone(330, 0.18, 'square', 0.055), 140);
   }
 
   function playBounce(intensity = 1) {
@@ -750,7 +805,7 @@
         if (nextTremorIn <= 0) {
           tremorRemaining = 1.4;
           nextTremorIn = 18;
-          playBounce(0.35);
+          playWarningAlert();
         }
       }
     }
@@ -1459,6 +1514,7 @@
       }
       d.angleDeg = nextAngle;
       canvas.style.cursor = 'grabbing';
+      playMirrorTick();
       updateStabilityMeters();
     } else if (dragMode.type === 'aim') {
       updateAimFromPoint(pt);
@@ -1526,6 +1582,9 @@
   btnMute.addEventListener('click', () => {
     muted = !muted;
     btnMute.textContent = muted ? '🔇' : '🔊';
+    if (musicGain && audioCtx) {
+      musicGain.gain.setTargetAtTime(muted ? 0 : 0.025, audioCtx.currentTime, 0.08);
+    }
   });
 
   function buildLevelGrid() {
