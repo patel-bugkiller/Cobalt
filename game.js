@@ -1014,20 +1014,40 @@
       ctx.arc(d.x, d.y, 4, 0, Math.PI * 2);
       ctx.fill();
 
-      // Angle badge for hovered/selected mirror
+      // Angle badge & precision alignment indicator for hovered/selected mirror
       if (isHovered || isSelected) {
-        const displayAngle = ((Math.round(d.angleDeg) % 360) + 360) % 360;
-        ctx.fillStyle = 'rgba(4, 16, 38, 0.85)';
-        ctx.strokeStyle = isSelected ? 'rgba(245, 212, 138, 0.65)' : 'rgba(76, 230, 255, 0.55)';
-        ctx.lineWidth = 1;
+        const displayAngle = (((d.angleDeg % 360) + 360) % 360).toFixed(1);
+        const nearest15 = Math.round(d.angleDeg / 15) * 15;
+        const alignDiff = Math.abs(d.angleDeg - nearest15);
+        const isAligned = alignDiff <= 0.6;
+
+        // Protractor ticks around rotation ring
+        ctx.save();
+        ctx.translate(d.x, d.y);
+        const tickR = d.len / 2 + 10;
+        for (let deg = 0; deg < 360; deg += 15) {
+          const tr = (deg * Math.PI) / 180;
+          const major = deg % 45 === 0;
+          ctx.strokeStyle = major ? 'rgba(245, 212, 138, 0.55)' : 'rgba(76, 230, 255, 0.28)';
+          ctx.lineWidth = major ? 1.5 : 1;
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(tr) * (tickR - (major ? 5 : 3)), Math.sin(tr) * (tickR - (major ? 5 : 3)));
+          ctx.lineTo(Math.cos(tr) * (tickR + (major ? 4 : 2)), Math.sin(tr) * (tickR + (major ? 4 : 2)));
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        ctx.fillStyle = 'rgba(4, 16, 38, 0.9)';
+        ctx.strokeStyle = isAligned ? '#66ffcc' : isSelected ? 'rgba(245, 212, 138, 0.7)' : 'rgba(76, 230, 255, 0.6)';
+        ctx.lineWidth = 1.2;
         ctx.beginPath();
-        ctx.roundRect(d.x - 22, d.y - 30, 44, 18, 4);
+        ctx.roundRect(d.x - 32, d.y - 34, 64, 22, 5);
         ctx.fill();
         ctx.stroke();
-        ctx.fillStyle = isSelected ? '#f5d48a' : '#8ef0ff';
-        ctx.font = '10px "Segoe UI", system-ui, sans-serif';
+        ctx.fillStyle = isAligned ? '#66ffcc' : isSelected ? '#f5d48a' : '#8ef0ff';
+        ctx.font = 'bold 10px "Segoe UI", system-ui, sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText(`${displayAngle}°`, d.x, d.y - 17);
+        ctx.fillText(`${displayAngle}°${isAligned ? ' ✓' : ''}`, d.x, d.y - 20);
         ctx.textAlign = 'left';
       }
     }
